@@ -9,12 +9,17 @@ import { api } from '@/lib/api';
 import { CITIES, Loc, saveLocation, useLocation } from '@/lib/hooks';
 import { money } from '@/lib/format';
 import type { StoreCard } from '@/lib/types';
+import { IconBag, IconBasket, IconBowl, IconBox, IconPin } from '@/components/icons';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
 type Resolve = { zone: { id: number; name: string } | null; modules: { id: number; slug: string; name: string; kind: string }[] };
 
-const ICON: Record<string, string> = { food: '🍜', grocery: '🛒', ecommerce: '🛍️', parcel: '📦', pharmacy: '💊' };
+const ICON: Record<string, (p: { className?: string }) => React.JSX.Element> = { food: IconBowl, grocery: IconBasket, ecommerce: IconBag, parcel: IconBox, pharmacy: IconBag };
+function ModIcon({ slug, className }: { slug: string; className?: string }) {
+  const I = ICON[slug] ?? IconBag;
+  return <I className={className} />;
+}
 
 function LocationPicker({ onDone }: { onDone: () => void }) {
   const [pt, setPt] = useState<{ lat: number; lng: number } | null>(null);
@@ -30,10 +35,13 @@ function LocationPicker({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="card space-y-4">
-      <h2 className="text-lg font-bold">Where should we deliver?</h2>
+    <div className="mx-auto max-w-3xl space-y-5 rounded-[28px] border border-line bg-white p-6 md:p-8">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">Where should we deliver?</h1>
+        <p className="mt-1 text-ink-soft">Choose your city, share your location, or tap the map to drop a pin.</p>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary" onClick={gps}>📍 Use my location</button>
+        <button className="btn-primary" onClick={gps}><IconPin className="h-4 w-4" /> Use my location</button>
         {CITIES.map((c) => (
           <button key={c.line} className="btn-ghost" onClick={() => { saveLocation(c); onDone(); }}>{c.line}</button>
         ))}
@@ -88,20 +96,25 @@ function Home() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl p-6 text-white" style={{ background: 'var(--brand)' }}>
-        <div className="text-sm opacity-90">Delivering in {info.zone.name}</div>
-        <h1 className="mt-1 text-2xl font-extrabold">Food, groceries, shopping and parcels, all in one app</h1>
+      <div className="relative overflow-hidden rounded-[28px] bg-ink p-7 text-white md:p-9">
+        <button onClick={() => setPicking(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
+          <IconPin className="h-4 w-4 text-marigold" /> {loc.line}, {info.zone.name}
+        </button>
+        <h1 className="mt-4 max-w-xl text-3xl font-extrabold tracking-tight md:text-4xl">What would you like today?</h1>
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full border-[22px] border-brand/40" />
+        <div className="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full border-[16px] border-marigold/30" />
       </div>
 
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
         {info.modules.map((m) =>
           m.kind === 'parcel' ? (
-            <Link key={m.id} href="/parcel" className="card text-center hover:border-stone-400">
-              <div className="text-3xl">{ICON[m.slug] ?? '✨'}</div><div className="mt-1 text-sm font-semibold">{m.name}</div>
+            <Link key={m.id} href="/parcel" className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4 font-semibold hover:border-ink">
+              <ModIcon slug={m.slug} className="h-7 w-7 text-brand" />{m.name}
             </Link>
           ) : (
-            <button key={m.id} onClick={() => setModule(m.slug)} className={`card text-center ${module === m.slug ? 'ring-2 ring-[var(--brand)]' : 'hover:border-stone-400'}`}>
-              <div className="text-3xl">{ICON[m.slug] ?? '✨'}</div><div className="mt-1 text-sm font-semibold">{m.name}</div>
+            <button key={m.id} onClick={() => setModule(m.slug)} aria-pressed={module === m.slug}
+              className={`flex items-center gap-3 rounded-2xl border p-4 text-left font-semibold transition ${module === m.slug ? 'border-brand bg-brand text-white' : 'border-line bg-white hover:border-ink'}`}>
+              <ModIcon slug={m.slug} className={`h-7 w-7 ${module === m.slug ? 'text-white' : 'text-brand'}`} />{m.name}
             </button>
           ),
         )}
@@ -109,19 +122,22 @@ function Home() {
 
       {module && (
         <>
-          <input className="input" placeholder="Search stores" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input py-3.5 text-base" placeholder="Search restaurants and stores" value={q} onChange={(e) => setQ(e.target.value)} />
           {!stores ? <Spinner /> : !stores.length ? <Empty>No stores here yet.</Empty> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {stores.map((s) => (
-                <Link key={s.id} href={`/store/${s.id}`} className={`card p-0 overflow-hidden hover:shadow-md ${s.isOpen ? '' : 'opacity-60'}`}>
-                  <div className="h-32 bg-stone-200 bg-cover bg-center" style={s.coverUrl ? { backgroundImage: `url(${s.coverUrl})` } : {}} />
-                  <div className="p-3">
-                    <div className="flex items-center justify-between">
-                      <b>{s.name}</b>{s.rating && <span className="text-sm">★ {s.rating}</span>}
+                <Link key={s.id} href={`/store/${s.id}`} className={`group overflow-hidden rounded-[22px] border border-line bg-white transition hover:border-ink ${s.isOpen ? '' : 'opacity-60'}`}>
+                  <div className="relative h-40 bg-mist bg-cover bg-center" style={s.coverUrl ? { backgroundImage: `url(${s.coverUrl})` } : {}}>
+                    {!s.coverUrl && <div className="dhaka absolute inset-x-0 bottom-0 opacity-80" />}
+                    {s.isOpen && <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-ink">{s.etaMinutes} min</span>}
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <b className="text-lg leading-tight">{s.name}</b>{s.rating && <span className="shrink-0 rounded-full bg-marigold/20 px-2 py-0.5 text-sm font-semibold">★ {s.rating}</span>}
                     </div>
-                    <div className="text-xs text-stone-500">{s.address}</div>
-                    <div className="mt-2 text-xs text-stone-700">
-                      {s.isOpen ? `${s.etaMinutes} min · ${s.distanceKm} km · delivery ${money(s.deliveryFee)}` : 'Closed now'}
+                    <div className="mt-1 truncate text-sm text-ink-soft">{s.address}</div>
+                    <div className="mt-3 text-sm text-ink-soft">
+                      {s.isOpen ? <>{s.distanceKm} km away, delivery <b className="text-ink">{money(s.deliveryFee)}</b></> : 'Closed now'}
                     </div>
                   </div>
                 </Link>
