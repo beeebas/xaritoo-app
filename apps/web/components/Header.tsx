@@ -34,11 +34,12 @@ export default function Header() {
           {biz?.name ?? 'Xaritoo'}
         </Link>
         {loc && (
-          <Link href="/?pick=1" className="hidden truncate text-sm text-stone-600 hover:underline sm:block">
+          <Link href="/shop?pick=1" className="hidden truncate text-sm text-stone-600 hover:underline sm:block">
             📍 {loc.line}
           </Link>
         )}
         <nav className="ml-auto flex items-center gap-3 text-sm">
+          <Link href="/shop" className="hidden font-semibold hover:underline sm:inline">Order now</Link>
           <Link href="/parcel" className="hover:underline">Send parcel</Link>
           {me && <Link href="/orders" className="hover:underline">Orders</Link>}
           {me && <Link href="/wallet" className="hover:underline">Wallet</Link>}

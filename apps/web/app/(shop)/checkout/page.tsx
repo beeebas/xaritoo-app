@@ -57,8 +57,8 @@ export default function CheckoutPage() {
   if (!loading && !me) {
     return <div className="card mx-auto max-w-md space-y-3 text-center"><p>Log in to check out.</p><Link className="btn-primary" href="/login?next=/checkout">Log in</Link></div>;
   }
-  if (!cart) return <Empty>Your cart is empty. <Link className="underline" href="/">Find something tasty</Link>.</Empty>;
-  if (!loc) return <Empty>Set your delivery location first. <Link className="underline" href="/?pick=1">Choose location</Link></Empty>;
+  if (!cart) return <Empty>Your cart is empty. <Link className="underline" href="/shop">Find something tasty</Link>.</Empty>;
+  if (!loc) return <Empty>Set your delivery location first. <Link className="underline" href="/shop?pick=1">Choose location</Link></Empty>;
 
   const order = () =>
     place.run(async () => {

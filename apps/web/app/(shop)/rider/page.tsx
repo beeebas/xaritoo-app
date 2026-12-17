@@ -54,7 +54,7 @@ export default function RiderPage() {
         <Field label="Driving licence number"><input className="input" value={f.licenseNumber} onChange={(e) => setF({ ...f, licenseNumber: e.target.value })} /></Field>
         <p className="text-xs text-stone-500">Your city is taken from your saved location{loc ? ` (${loc.line})` : ''}.</p>
         <button className="btn-primary" disabled={a.busy || !loc || !f.vehicleNumber || !f.licenseNumber} onClick={() => a.run(async () => { await api('/rider/apply', { body: { ...f, lat: loc!.lat, lng: loc!.lng } }); rider.reload(); })}>Apply</button>
-        {!loc && <Link className="text-sm underline" href="/?pick=1">Set your location first</Link>}
+        {!loc && <Link className="text-sm underline" href="/shop?pick=1">Set your location first</Link>}
         <ErrorNote error={a.error} />
       </div>
     );

@@ -26,7 +26,7 @@ function LoginForm() {
     a.run(async () => {
       const r = await api('/auth/otp/verify', { body: { phone, code, name: name || undefined } });
       setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken, role: r.role });
-      const dest = next !== '/' ? next : r.role === 'admin' ? '/admin' : r.role === 'vendor' ? '/vendor' : r.role === 'rider' ? '/rider' : '/';
+      const dest = next !== '/' ? next : r.role === 'admin' ? '/admin' : r.role === 'vendor' ? '/vendor' : r.role === 'rider' ? '/rider' : '/shop';
       router.replace(dest);
     });
 
