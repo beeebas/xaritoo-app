@@ -221,7 +221,7 @@ describe('Phase 1 flows', () => {
     const msg = `transaction_code=T1,status=COMPLETE,total_amount=1000,transaction_uuid=${uuid},product_code=EPAYTEST,signed_field_names=${cb.signed_field_names}`;
     const forged = Buffer.from(JSON.stringify({ ...cb, signature: 'bad' })).toString('base64');
     await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data: forged }).expect(400);
-    const data = Buffer.from(JSON.stringify({ ...cb, signature: esewaSign(msg) })).toString('base64');
+    const data = Buffer.from(JSON.stringify({ ...cb, signature: esewaSign(msg, '8gBm/:&EnhH.1/q') })).toString('base64');
     const v = await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data }).expect(201);
     expect(v.body.status).toBe('paid');
     await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data }).expect(201); // idempotent
@@ -277,6 +277,16 @@ describe('Phase 1 flows', () => {
     expect(q.body.total).toBeGreaterThan(8000);
     await http.post('/v1/parcels').set(as(customerT)).send({ ...body, weightKg: 50, paymentMethod: 'cod' }).expect(400);
 
+    await http.post('/v1/parcels').set(as(customerT)).send({ ...body, paymentMethod: 'khalti' }).expect(400); // Khalti off
+    await http.put('/v1/admin/settings/payments').set(as(customerT)).send({ khalti: { enabled: true } }).expect(403);
+    const saved = await http.put('/v1/admin/settings/payments').set(as(adminT))
+      .send({ khalti: { enabled: true, secretKey: 'test_secret_key_1234' } }).expect(200);
+    expect(saved.body.khalti.secretKey).toBe('••••••1234'); // secrets never come back in full
+    await http.put('/v1/admin/settings/payments').set(as(adminT)).send({ khalti: { secretKey: saved.body.khalti.secretKey } }).expect(200);
+    const all = await http.get('/v1/admin/settings').set(as(adminT)).expect(200);
+    expect(all.body.payments.khalti.secretKey).toBe('••••••1234'); // masked value saved back keeps the real key
+    const pub = await http.get('/v1/settings/public').expect(200);
+    expect(pub.body.paymentMethods).toContain('khalti');
     const p = await http.post('/v1/parcels').set(as(customerT)).send({ ...body, paymentMethod: 'khalti' }).expect(201);
     expect(p.body.status).toBe('pending_payment');
     expect((await http.get('/v1/rider/offers').set(as(riderT))).body.map((o: { orderId: number }) => o.orderId)).not.toContain(p.body.id);
@@ -310,6 +320,22 @@ describe('Phase 1 flows', () => {
     expect(n).toBeGreaterThanOrEqual(1);
     const after = await http.get(`/v1/orders/${o.body.id}`).set(as(customerT)).expect(200);
     expect(after.body.status).toBe('rejected');
+  });
+
+  it('super admin creates a store directly and manages modules', async () => {
+    const s = await http.post('/v1/admin/stores').set(as(adminT)).send({
+      ownerPhone: '9888888888', ownerName: 'Hari', module: 'grocery', name: 'Hari Kirana', address: 'Butwal', lat: 27.7, lng: 83.46,
+    }).expect(201);
+    expect(s.body.status).toBe('approved');
+    const zm = await http.get(`/v1/admin/zones/${s.body.zoneId}/modules`).set(as(adminT)).expect(200);
+    expect(zm.body.find((m: { slug: string }) => m.slug === 'grocery').enabledInZone).toBe(true);
+    const pharmacy = zm.body.find((m: { slug: string }) => m.slug === 'pharmacy');
+    await http.patch(`/v1/admin/modules/${pharmacy.id}`).set(as(adminT)).send({ active: true }).expect(200);
+    await http.post(`/v1/admin/zones/${s.body.zoneId}/modules`).set(as(adminT)).send({ module: 'pharmacy', active: true }).expect(201);
+    const z = await http.get('/v1/zones/resolve').query({ lat: 27.7, lng: 83.46 }).expect(200);
+    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toContain('pharmacy');
+    const vendorT2 = await login('9888888888');
+    expect((await http.get('/v1/vendor/store').set(as(vendorT2)).expect(200)).body.name).toBe('Hari Kirana');
   });
 
   it('admin dashboard and permissions', async () => {

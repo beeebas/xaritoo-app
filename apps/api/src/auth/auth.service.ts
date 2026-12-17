@@ -7,6 +7,7 @@ import { DB, Database } from '../db/db.module';
 import { otps, refreshTokens, users } from '../db/schema';
 import { randomDigits } from '../common/money';
 import { SmsService } from './sms.service';
+import { SettingsService } from '../settings/settings.service';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -29,6 +30,7 @@ export class AuthService {
     @Inject(DB) private readonly db: Database,
     private readonly jwt: JwtService,
     private readonly sms: SmsService,
+    private readonly settings: SettingsService,
   ) {}
 
   async requestOtp(rawPhone: string) {
@@ -45,7 +47,7 @@ export class AuthService {
       expiresAt: new Date(Date.now() + OTP_TTL_MS),
     });
     await this.sms.send(phone, `Your login code is ${code}. It expires in 5 minutes.`);
-    const echo = process.env.OTP_DEV_ECHO === 'true' && process.env.NODE_ENV !== 'production';
+    const echo = (await this.settings.get('app')).otpDevEcho;
     return { phone, expiresInSeconds: OTP_TTL_MS / 1000, ...(echo ? { devCode: code } : {}) };
   }
 

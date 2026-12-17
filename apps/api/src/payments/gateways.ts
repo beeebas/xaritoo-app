@@ -1,27 +1,16 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { createHmac } from 'crypto';
+import { SettingsService } from '../settings/settings.service';
 
 /**
  * eSewa ePay v2 and Khalti KPG-2 clients.
- * Defaults point at the public test environments. Set the env vars to the live
- * values from your merchant accounts before launch.
+ * Keys and test/live mode come from the admin panel (Settings > Payments), falling back to env variables.
  */
-export const esewaConfig = () => ({
-  productCode: process.env.ESEWA_PRODUCT_CODE ?? 'EPAYTEST',
-  secret: process.env.ESEWA_SECRET ?? '8gBm/:&EnhH.1/q',
-  formUrl: process.env.ESEWA_FORM_URL ?? 'https://rc-epay.esewa.com.np/api/epay/main/v2/form',
-  statusUrl: process.env.ESEWA_STATUS_URL ?? 'https://rc.esewa.com.np/api/epay/transaction/status/',
-});
-
-export const khaltiConfig = () => ({
-  secret: process.env.KHALTI_SECRET_KEY ?? '',
-  baseUrl: process.env.KHALTI_BASE_URL ?? 'https://dev.khalti.com/api/v2',
-});
 
 /** Rupees with two decimals, as eSewa expects (amounts here are paisa). */
 const rupees = (paisa: number) => (paisa / 100).toFixed(2).replace(/\.00$/, '');
 
-export function esewaSign(message: string, secret = esewaConfig().secret) {
+export function esewaSign(message: string, secret: string) {
   return createHmac('sha256', secret).update(message).digest('base64');
 }
 
@@ -38,10 +27,11 @@ export type EsewaCallback = {
 @Injectable()
 export class PaymentGateways {
   private readonly log = new Logger(PaymentGateways.name);
+  constructor(private readonly settings: SettingsService) {}
 
   /** Fields the app or website POSTs to eSewa's form URL. */
-  esewaForm(uuid: string, amountPaisa: number, successUrl: string, failureUrl: string) {
-    const cfg = esewaConfig();
+  async esewaForm(uuid: string, amountPaisa: number, successUrl: string, failureUrl: string) {
+    const cfg = await this.settings.esewa();
     const total = rupees(amountPaisa);
     const signed = 'total_amount,transaction_uuid,product_code';
     const signature = esewaSign(`total_amount=${total},transaction_uuid=${uuid},product_code=${cfg.productCode}`, cfg.secret);
@@ -56,7 +46,7 @@ export class PaymentGateways {
   }
 
   /** Decodes eSewa's base64 success data and checks its signature. */
-  decodeEsewa(base64: string): EsewaCallback {
+  decodeEsewa(base64: string, secret: string): EsewaCallback {
     let data: EsewaCallback;
     try {
       data = JSON.parse(Buffer.from(base64, 'base64').toString('utf8'));
@@ -67,13 +57,13 @@ export class PaymentGateways {
       .split(',')
       .map((f) => `${f}=${(data as unknown as Record<string, unknown>)[f]}`)
       .join(',');
-    if (esewaSign(message) !== data.signature) throw new BadRequestException('eSewa signature mismatch');
+    if (esewaSign(message, secret) !== data.signature) throw new BadRequestException('eSewa signature mismatch');
     return data;
   }
 
   /** Server-to-server status check, so a forged redirect can never mark an order paid. */
   async esewaStatus(uuid: string, amountPaisa: number): Promise<{ status: string; ref?: string }> {
-    const cfg = esewaConfig();
+    const cfg = await this.settings.esewa();
     const url = `${cfg.statusUrl}?product_code=${encodeURIComponent(cfg.productCode)}&total_amount=${rupees(amountPaisa)}&transaction_uuid=${encodeURIComponent(uuid)}`;
     const res = await fetch(url);
     if (!res.ok) throw new BadRequestException('Could not reach eSewa');
@@ -85,7 +75,7 @@ export class PaymentGateways {
     uuid: string; amountPaisa: number; name: string; returnUrl: string; websiteUrl: string;
     customer?: { name?: string | null; phone?: string };
   }): Promise<{ pidx: string; paymentUrl: string }> {
-    const cfg = khaltiConfig();
+    const cfg = await this.settings.khalti();
     if (!cfg.secret) throw new BadRequestException('Khalti is not configured');
     const res = await fetch(`${cfg.baseUrl}/epayment/initiate/`, {
       method: 'POST',
@@ -105,7 +95,7 @@ export class PaymentGateways {
   }
 
   async khaltiLookup(pidx: string): Promise<{ status: string; totalAmount: number; ref?: string }> {
-    const cfg = khaltiConfig();
+    const cfg = await this.settings.khalti();
     const res = await fetch(`${cfg.baseUrl}/epayment/lookup/`, {
       method: 'POST',
       headers: { Authorization: `Key ${cfg.secret}`, 'Content-Type': 'application/json' },

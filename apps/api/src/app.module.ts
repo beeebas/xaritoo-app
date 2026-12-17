@@ -20,6 +20,9 @@ import { PaymentGateways } from './payments/gateways';
 import { AdminController } from './admin/admin.controller';
 import { LedgerService } from './wallet/ledger.service';
 import { RealtimeGateway, RealtimeService } from './realtime/realtime.gateway';
+import { SettingsService } from './settings/settings.service';
+import { SettingsController } from './settings/settings.controller';
+import { UploadsController } from './uploads/uploads.controller';
 
 @Public()
 @Controller()
@@ -35,13 +38,17 @@ class HealthController {
 class JobsService implements OnModuleInit, OnApplicationShutdown {
   private timer?: NodeJS.Timeout;
   private readonly log = new Logger('Jobs');
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: OrdersService, private readonly settings: SettingsService) {}
 
   onModuleInit() {
     if (process.env.ENABLE_JOBS !== 'true') return;
-    const minutes = Number(process.env.STORE_ACCEPT_TIMEOUT_MIN ?? 8);
-    this.timer = setInterval(() => {
-      this.orders.expireUnaccepted(minutes).catch((e) => this.log.error(e));
+    this.timer = setInterval(async () => {
+      try {
+        const minutes = (await this.settings.get('app')).storeAcceptTimeoutMin;
+        await this.orders.expireUnaccepted(minutes);
+      } catch (e) {
+        this.log.error(e);
+      }
     }, 60_000);
   }
 
@@ -62,13 +69,13 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
   ],
   controllers: [
     HealthController, AuthController, UsersController, ZonesController, CatalogController, VendorController,
-    OrdersController, RidersController, PaymentsController, AdminController,
+    OrdersController, RidersController, PaymentsController, AdminController, SettingsController, UploadsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways,
-    RealtimeGateway, RealtimeService, JobsService,
+    RealtimeGateway, RealtimeService, JobsService, SettingsService,
   ],
 })
 export class AppModule {}

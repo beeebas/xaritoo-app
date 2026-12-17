@@ -9,8 +9,9 @@ import { and, count, desc, eq, gte, inArray, sql, sum } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
 import {
-  countries, coupons, ledgerEntries, modules, orders, parcelCategories, riders, stores, users, zoneModules, zones,
+  countries, coupons, items, ledgerEntries, modules, orders, parcelCategories, riders, stores, users, zoneModules, zones,
 } from '../db/schema';
+import { ZonesService } from '../zones/zones.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { OrdersService } from '../orders/orders.service';
 
@@ -78,6 +79,43 @@ class ReasonDto {
   @IsString() @MaxLength(200) reason: string;
 }
 
+class ModuleDto {
+  @IsOptional() @IsString() @MaxLength(60) name?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) defaultCommissionBp?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsInt() sortOrder?: number;
+}
+
+class ParcelCategoryUpdateDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsInt() @Min(0) baseFee?: number;
+  @IsOptional() @IsInt() @Min(0) perKmFee?: number;
+  @IsOptional() @IsNumber() @Min(0.1) maxWeightKg?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
+}
+
+class AdminStoreDto {
+  @IsString() @MaxLength(20) ownerPhone: string;
+  @IsOptional() @IsString() @MaxLength(80) ownerName?: string;
+  @IsString() module: string;
+  @IsString() @MaxLength(120) name: string;
+  @IsString() @MaxLength(250) address: string;
+  @IsNumber() lat: number;
+  @IsNumber() lng: number;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) commissionBp?: number;
+  @IsOptional() @IsBoolean() selfDelivery?: boolean;
+}
+
+class UserUpdateDto {
+  @IsOptional() @IsIn(['customer', 'vendor', 'rider', 'admin']) role?: 'customer' | 'vendor' | 'rider' | 'admin';
+  @IsOptional() @IsBoolean() blocked?: boolean;
+}
+
+class CouponUpdateDto {
+  @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @Type(() => Date) endsAt?: Date;
+}
+
 @Roles('admin')
 @Controller('admin')
 export class AdminController {
@@ -85,6 +123,7 @@ export class AdminController {
     @Inject(DB) private readonly db: Database,
     private readonly ledger: LedgerService,
     private readonly orders: OrdersService,
+    private readonly zoneSvc: ZonesService,
   ) {}
 
   /** Today's numbers for the admin home screen. */
@@ -145,6 +184,35 @@ export class AdminController {
     return row;
   }
 
+  @Get('modules') modulesList() { return this.db.select().from(modules).orderBy(modules.sortOrder); }
+
+  @Patch('modules/:id')
+  async updateModule(@Param('id', ParseIntPipe) id: number, @Body() dto: ModuleDto) {
+    const [m] = await this.db.update(modules).set(dto).where(eq(modules.id, id)).returning();
+    if (!m) throw new NotFoundException();
+    return m;
+  }
+
+  /** Every module with whether it is switched on in this zone. */
+  @Get('zones/:id/modules')
+  async zoneModulesList(@Param('id', ParseIntPipe) id: number) {
+    const all = await this.db.select().from(modules).orderBy(modules.sortOrder);
+    const on = await this.db.select().from(zoneModules).where(eq(zoneModules.zoneId, id));
+    return all.map((m) => ({ ...m, enabledInZone: on.some((z) => z.moduleId === m.id && z.active) }));
+  }
+
+  @Get('parcel-categories')
+  parcelCategoriesList(@Query('zoneId') zoneId?: string) {
+    return this.db.select().from(parcelCategories).where(zoneId ? eq(parcelCategories.zoneId, Number(zoneId)) : undefined).orderBy(parcelCategories.id);
+  }
+
+  @Patch('parcel-categories/:id')
+  async updateParcelCategory(@Param('id', ParseIntPipe) id: number, @Body() dto: ParcelCategoryUpdateDto) {
+    const [c] = await this.db.update(parcelCategories).set(dto).where(eq(parcelCategories.id, id)).returning();
+    if (!c) throw new NotFoundException();
+    return c;
+  }
+
   @Post('parcel-categories')
   async addParcelCategory(@Body() dto: ParcelCategoryDto) {
     const [c] = await this.db.insert(parcelCategories).values(dto).returning();
@@ -173,6 +241,38 @@ export class AdminController {
       }
       return s;
     });
+  }
+
+  /** Super admin opens a store directly for a vendor's phone number; it is approved straight away. */
+  @Post('stores')
+  async createStore(@Body() dto: AdminStoreDto) {
+    const { normalizePhone } = await import('../auth/auth.service');
+    const phone = normalizePhone(dto.ownerPhone);
+    const [m] = await this.db.select().from(modules).where(eq(modules.slug, dto.module));
+    if (!m || m.kind !== 'goods') throw new BadRequestException('Unknown store type');
+    const zone = await this.zoneSvc.requireZone(dto.lat, dto.lng);
+    return this.db.transaction(async (tx) => {
+      let [owner] = await tx.select().from(users).where(eq(users.phone, phone));
+      if (!owner) [owner] = await tx.insert(users).values({ phone, name: dto.ownerName ?? null, role: 'vendor' }).returning();
+      else if (owner.role === 'customer') await tx.update(users).set({ role: 'vendor' }).where(eq(users.id, owner.id));
+      const [existing] = await tx.select().from(stores).where(eq(stores.ownerId, owner.id));
+      if (existing) throw new BadRequestException('This phone already owns a store');
+      const slug = `${dto.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80)}-${Date.now().toString(36)}`;
+      const [s] = await tx.insert(stores).values({
+        ownerId: owner.id, moduleId: m.id, zoneId: zone.id, name: dto.name, slug, address: dto.address, lat: dto.lat, lng: dto.lng,
+        status: 'approved', commissionBp: dto.commissionBp ?? null, selfDelivery: dto.selfDelivery ?? false,
+      }).returning();
+      return s;
+    });
+  }
+
+  @Get('stores/:id')
+  async storeDetail(@Param('id', ParseIntPipe) id: number) {
+    const [s] = await this.db.select().from(stores).where(eq(stores.id, id));
+    if (!s) throw new NotFoundException();
+    const [owner] = await this.db.select().from(users).where(eq(users.id, s.ownerId));
+    const its = await this.db.select().from(items).where(eq(items.storeId, id));
+    return { ...s, owner, items: its };
   }
 
   @Get('riders')
@@ -271,9 +371,13 @@ export class AdminController {
       .limit(100);
   }
 
-  @Patch('users/:id/block')
-  async block(@Param('id', ParseIntPipe) id: number, @Body() dto: { blocked: boolean }) {
-    const [u] = await this.db.update(users).set({ blocked: !!dto.blocked }).where(eq(users.id, id)).returning();
+  @Patch('users/:id')
+  async updateUser(@CurrentUser() me: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UserUpdateDto) {
+    if (id === me.id && (dto.blocked || (dto.role && dto.role !== 'admin'))) {
+      throw new BadRequestException('You cannot block or demote yourself');
+    }
+    const [u] = await this.db.update(users).set(dto).where(eq(users.id, id)).returning();
+    if (!u) throw new NotFoundException();
     return u;
   }
 
@@ -291,6 +395,18 @@ export class AdminController {
     const { module: _m, ...rest } = dto;
     const [c] = await this.db.insert(coupons).values({ ...rest, code: dto.code.toUpperCase(), moduleId }).returning();
     return c;
+  }
+
+  @Patch('coupons/:id')
+  async updateCoupon(@Param('id', ParseIntPipe) id: number, @Body() dto: CouponUpdateDto) {
+    const [c] = await this.db.update(coupons).set(dto).where(eq(coupons.id, id)).returning();
+    if (!c) throw new NotFoundException();
+    return c;
+  }
+
+  @Get('orders/:id')
+  orderDetail(@CurrentUser() admin: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.orders.detail(admin, id);
   }
 
   @Get('ledger')

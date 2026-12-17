@@ -3,6 +3,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { UPLOAD_DIR } from './uploads/uploads.controller';
 import { runMigrations } from './db/migrate';
 import { seed } from './db/seed';
 
@@ -21,7 +23,8 @@ async function bootstrap() {
   if (process.env.RUN_MIGRATIONS !== 'false') await runMigrations();
   // Base data (Nepal, modules, launch zones, admin). Safe to repeat on every start.
   if (process.env.SEED_ON_START === 'true') await seed();
-  const app = configureApp(await NestFactory.create(AppModule));
+  const app = configureApp(await NestFactory.create<NestExpressApplication>(AppModule)) as NestExpressApplication;
+  app.useStaticAssets(UPLOAD_DIR, { prefix: '/uploads', maxAge: '30d' });
   const doc = SwaggerModule.createDocument(
     app,
     new DocumentBuilder().setTitle('Super App API').setVersion('0.1').addBearerAuth().build(),

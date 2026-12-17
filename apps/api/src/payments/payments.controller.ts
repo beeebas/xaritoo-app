@@ -8,6 +8,7 @@ import { orders, payments, users } from '../db/schema';
 import { OrdersService } from '../orders/orders.service';
 import { LedgerService } from '../wallet/ledger.service';
 import { PaymentGateways } from './gateways';
+import { SettingsService } from '../settings/settings.service';
 
 class InitPaymentDto {
   @IsIn(['order', 'wallet_topup']) purpose: 'order' | 'wallet_topup';
@@ -30,11 +31,14 @@ export class PaymentsController {
     private readonly gateways: PaymentGateways,
     private readonly orders: OrdersService,
     private readonly ledger: LedgerService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Starts an eSewa or Khalti payment for an order or a wallet top-up. */
   @Post('init')
   async init(@CurrentUser() u: AuthUser, @Body() dto: InitPaymentDto) {
+    const pay = await this.settings.get('payments');
+    if (!pay[dto.gateway].enabled) throw new BadRequestException(`${dto.gateway} is turned off`);
     let amount: number;
     let name: string;
     let orderId: number | null = null;
@@ -58,7 +62,7 @@ export class PaymentsController {
     const base = process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000';
     const ret = dto.returnUrl ?? `${base}/payment/return`;
     if (dto.gateway === 'esewa') {
-      return { gateway: 'esewa', uuid, ...this.gateways.esewaForm(uuid, amount, `${ret}?gw=esewa`, `${ret}?gw=esewa&failed=1`) };
+      return { gateway: 'esewa', uuid, ...(await this.gateways.esewaForm(uuid, amount, `${ret}?gw=esewa`, `${ret}?gw=esewa&failed=1`)) };
     }
     const [user] = await this.db.select().from(users).where(eq(users.id, u.id));
     const k = await this.gateways.khaltiInitiate({
@@ -72,7 +76,7 @@ export class PaymentsController {
   /** The app sends the `data` query value eSewa adds to the success URL. */
   @Post('esewa/verify')
   async esewaVerify(@CurrentUser() u: AuthUser, @Body() dto: EsewaVerifyDto) {
-    const cb = this.gateways.decodeEsewa(dto.data);
+    const cb = this.gateways.decodeEsewa(dto.data, (await this.settings.esewa()).secret);
     const payment = await this.loadPayment(u.id, cb.transaction_uuid);
     if (payment.status === 'paid') return this.result(payment.uuid);
     const check = await this.gateways.esewaStatus(payment.uuid, payment.amount);

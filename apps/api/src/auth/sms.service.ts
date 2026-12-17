@@ -1,16 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { SettingsService } from '../settings/settings.service';
 
 /**
- * Sends SMS. Uses Sparrow SMS when SPARROW_SMS_TOKEN is set, otherwise logs to console.
+ * Sends SMS. Uses Sparrow SMS when set up in Settings > SMS (or SPARROW_SMS_TOKEN), otherwise logs to console.
  * Swap or add providers per country (Aakash SMS, Twilio) behind this one method.
  */
 @Injectable()
 export class SmsService {
   private readonly log = new Logger(SmsService.name);
+  constructor(private readonly settings: SettingsService) {}
 
   async send(phone: string, text: string): Promise<void> {
-    const token = process.env.SPARROW_SMS_TOKEN;
-    if (!token) {
+    const cfg = await this.settings.get('sms');
+    const token = cfg.token;
+    if (cfg.provider !== 'sparrow' || !token) {
       this.log.log(`[SMS to ${phone}] ${text}`);
       return;
     }
@@ -19,7 +22,7 @@ export class SmsService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         token,
-        from: process.env.SPARROW_SMS_FROM ?? 'InfoSMS',
+        from: cfg.from || 'InfoSMS',
         to: phone.replace(/^\+977/, ''),
         text,
       }),

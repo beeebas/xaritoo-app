@@ -12,6 +12,7 @@ import { roadKm } from '../common/geo';
 import { LedgerService } from '../wallet/ledger.service';
 import { RealtimeService } from '../realtime/realtime.gateway';
 import { ZonesService, Zone } from '../zones/zones.service';
+import { SettingsService } from '../settings/settings.service';
 import { GoodsOrderInput, ParcelOrderInput, ReviewInput } from './orders.dto';
 
 type Order = typeof orders.$inferSelect;
@@ -27,6 +28,7 @@ export class OrdersService {
     private readonly zones: ZonesService,
     private readonly ledger: LedgerService,
     private readonly realtime: RealtimeService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ---------- Pricing ----------
@@ -164,6 +166,7 @@ export class OrdersService {
 
   async placeGoods(userId: number, input: GoodsOrderInput) {
     return this.db.transaction(async (tx) => {
+      await this.checkMethod(input.paymentMethod);
       const q = await this.quoteGoods(userId, input, tx);
       this.checkCod(input.paymentMethod, q.summary.total, q.zone);
       for (const l of q.lines) {
@@ -192,6 +195,7 @@ export class OrdersService {
 
   async placeParcel(userId: number, input: ParcelOrderInput) {
     return this.db.transaction(async (tx) => {
+      await this.checkMethod(input.paymentMethod);
       const q = await this.quoteParcel(input, tx);
       if (input.payer === 'receiver' && input.paymentMethod !== 'cod') {
         throw new BadRequestException('Receiver can only pay cash on delivery');
@@ -212,6 +216,11 @@ export class OrdersService {
       if (o.status === 'placed') this.offerToRiders(o);
       return o;
     });
+  }
+
+  private async checkMethod(method: 'cod' | 'wallet' | 'esewa' | 'khalti') {
+    const pay = await this.settings.get('payments');
+    if (!pay[method].enabled) throw new BadRequestException('This payment method is turned off');
   }
 
   private checkCod(method: string, total: number, zone: Zone) {
