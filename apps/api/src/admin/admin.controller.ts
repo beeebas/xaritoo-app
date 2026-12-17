@@ -140,9 +140,24 @@ export class AdminController {
     const [pendingStores] = await this.db.select({ n: count() }).from(stores).where(eq(stores.status, 'pending'));
     const [pendingRiders] = await this.db.select({ n: count() }).from(riders).where(eq(riders.status, 'pending'));
     const [onlineRiders] = await this.db.select({ n: count() }).from(riders).where(eq(riders.online, true));
+
+    // last 14 days of delivered orders, one row per day (Nepal time), zero-filled
+    const daily = await this.db.execute(sql`
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+             COALESCE(COUNT(o.id), 0)::int AS orders,
+             COALESCE(SUM(o.total), 0)::bigint AS gmv
+      FROM generate_series((now() AT TIME ZONE 'Asia/Kathmandu')::date - 13, (now() AT TIME ZONE 'Asia/Kathmandu')::date, '1 day') AS d(day)
+      LEFT JOIN orders o ON o.status = 'delivered' AND (o.created_at AT TIME ZONE 'Asia/Kathmandu')::date = d.day
+      GROUP BY d.day ORDER BY d.day`);
+    const [customers] = await this.db.select({ n: count() }).from(users).where(eq(users.role, 'customer'));
+    const [liveStores] = await this.db.select({ n: count() }).from(stores).where(and(eq(stores.status, 'approved'), eq(stores.isDemo, false)));
+    const [sampleStores] = await this.db.select({ n: count() }).from(stores).where(eq(stores.isDemo, true));
+    const [approvedRiders] = await this.db.select({ n: count() }).from(riders).where(eq(riders.status, 'approved'));
     return {
       deliveredToday: today.orders, gmvToday: Number(today.gmv ?? 0), platformIncome: Number(platform.total ?? 0),
       ordersByStatus: byStatus, pendingStores: pendingStores.n, pendingRiders: pendingRiders.n, onlineRiders: onlineRiders.n,
+      customers: customers.n, liveStores: liveStores.n, sampleStores: sampleStores.n, approvedRiders: approvedRiders.n,
+      daily: (daily.rows as { day: string; orders: number; gmv: string | number }[]).map((r) => ({ day: r.day, orders: Number(r.orders), gmv: Number(r.gmv) })),
     };
   }
 

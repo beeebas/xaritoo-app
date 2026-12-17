@@ -19,7 +19,7 @@ const publicStore = {
   id: stores.id, name: stores.name, slug: stores.slug, moduleId: stores.moduleId, zoneId: stores.zoneId,
   address: stores.address, lat: stores.lat, lng: stores.lng, logoUrl: stores.logoUrl, coverUrl: stores.coverUrl,
   isOpen: stores.isOpen, minOrder: stores.minOrder, prepMinutes: stores.prepMinutes,
-  packagingFee: stores.packagingFee, ratingSum: stores.ratingSum, ratingCount: stores.ratingCount,
+  packagingFee: stores.packagingFee, ratingSum: stores.ratingSum, ratingCount: stores.ratingCount, isDemo: stores.isDemo,
 };
 
 @Public()
@@ -90,9 +90,10 @@ export class CatalogController {
       .where(and(inArray(items.storeId, ids), eq(items.available, true), or(ilike(items.name, term), ilike(items.description, term))))
       .limit(50);
     const needle = (q.q ?? '').toLowerCase();
+    const byId = new Map(zoneStores.map((s) => [s.id, s]));
     return {
       stores: zoneStores.filter((s) => s.name.toLowerCase().includes(needle)),
-      items: matchedItems,
+      items: matchedItems.map((i) => ({ ...i, storeName: byId.get(i.storeId)?.name ?? '', storeOpen: byId.get(i.storeId)?.isOpen ?? false })),
     };
   }
 }

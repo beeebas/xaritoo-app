@@ -6,7 +6,7 @@ export default function ShopLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <Header />
-      <main className="mx-auto min-h-[60vh] max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto min-h-[60vh] max-w-[1440px] px-4 py-8 lg:px-8">{children}</main>
       <Footer />
     </>
   );

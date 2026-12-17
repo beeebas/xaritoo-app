@@ -1,5 +1,5 @@
 import { Controller, Get, Injectable, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthGuard, Public } from './common/auth';
@@ -23,6 +23,9 @@ import { RealtimeGateway, RealtimeService } from './realtime/realtime.gateway';
 import { SettingsService } from './settings/settings.service';
 import { SettingsController } from './settings/settings.controller';
 import { UploadsController } from './uploads/uploads.controller';
+import { DemoController } from './demo/demo.controller';
+import { DemoService } from './demo/demo.service';
+import { AuditInterceptor } from './demo/audit';
 
 @Public()
 @Controller()
@@ -70,12 +73,14 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
   controllers: [
     HealthController, AuthController, UsersController, ZonesController, CatalogController, VendorController,
     OrdersController, RidersController, PaymentsController, AdminController, SettingsController, UploadsController,
+    DemoController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways,
-    RealtimeGateway, RealtimeService, JobsService, SettingsService,
+    RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService,
   ],
 })
 export class AppModule {}

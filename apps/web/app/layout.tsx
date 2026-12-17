@@ -3,12 +3,21 @@ import type { Metadata } from 'next';
 import { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Xaritoo | Food, groceries, shopping and parcel delivery in Nepal',
+  metadataBase: new URL(process.env.PUBLIC_WEB_URL ?? 'https://xaritoo.com'),
+  title: 'Xaritoo | Everything you need. One platform.',
   description: 'Order food, groceries and shopping or send a parcel in Kathmandu, Lalitpur, Bhaktapur, Biratnagar, Itahari, Dharan, Butwal and more. Pay with eSewa, Khalti or cash.',
   openGraph: {
     title: 'Xaritoo',
     description: 'Food, groceries, shopping and parcels delivered across Nepal',
     type: 'website',
+    images: ['/brand/xaritoo-og.jpg'],
+  },
+  icons: {
+    icon: [
+      { url: '/brand/xaritoo-favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/brand/xaritoo-favicon-16.png', sizes: '16x16', type: 'image/png' },
+    ],
+    apple: '/brand/xaritoo-apple-touch-icon.png',
   },
 };
 
@@ -24,9 +33,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Mukta:wght@500;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700&display=swap"
         />
-        <meta name="theme-color" content="#16213e" />
+        <meta name="theme-color" content="#FA812F" />
         <script dangerouslySetInnerHTML={{ __html: `window.__API__=${JSON.stringify(apiUrl)};` }} />
       </head>
       <body>{children}</body>

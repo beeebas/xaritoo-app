@@ -1,61 +1,160 @@
 'use client';
 
 import Link from 'next/link';
-import { use, useState } from 'react';
-import { ErrorNote, Spinner } from '@/components/ui';
+import { use, useEffect, useMemo, useState } from 'react';
+import { IconCart, IconClose, IconPin, IconSearch, IconStore } from '@/components/icons';
+import { ErrorNote } from '@/components/ui';
 import { addToCart, setQty, useCart } from '@/lib/cart';
 import { useApi } from '@/lib/hooks';
 import { money } from '@/lib/format';
 import type { Item } from '@/lib/types';
 
-type StoreDetail = { id: number; name: string; address: string; coverUrl: string | null; isOpen: boolean; minOrder: number; prepMinutes: number; categories: { id: number; name: string }[]; items: Item[] };
+type StoreDetail = {
+  id: number; name: string; address: string; logoUrl: string | null; coverUrl: string | null; isOpen: boolean; isDemo?: boolean;
+  minOrder: number; prepMinutes: number; packagingFee: number; ratingSum: number; ratingCount: number;
+  categories: { id: number; name: string }[]; items: Item[];
+};
 
-function ItemCard({ store, item }: { store: StoreDetail; item: Item }) {
+const pct = (price: number, discount: number | null) => (discount !== null && discount < price ? Math.round((1 - discount / price) * 100) : 0);
+
+function VegMark({ veg }: { veg: boolean | null }) {
+  if (veg === null) return null;
+  return (
+    <span
+      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border ${veg ? 'border-success' : 'border-error'}`}
+      title={veg ? 'Vegetarian' : 'Non-vegetarian'}
+      aria-label={veg ? 'Vegetarian' : 'Non-vegetarian'}
+    >
+      <span className={`h-2 w-2 rounded-full ${veg ? 'bg-success' : 'bg-error'}`} />
+    </span>
+  );
+}
+
+/** Dialog for items with sizes or add-ons. */
+function OptionsDialog({ store, item, onClose }: { store: StoreDetail; item: Item; onClose: () => void }) {
   const [variation, setVariation] = useState(item.variations[0]?.name);
   const [addons, setAddons] = useState<string[]>([]);
-  const [added, setAdded] = useState(false);
+  const [qty, setQ] = useState(1);
   const base = variation ? item.variations.find((v) => v.name === variation)!.price : item.discountPrice ?? item.price;
   const unit = base + addons.reduce((s, n) => s + (item.addons.find((a) => a.name === n)?.price ?? 0), 0);
-  const soldOut = item.stock !== null && item.stock <= 0;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   return (
-    <div className="card flex gap-3">
-      {item.imageUrl && <img src={item.imageUrl} alt="" className="h-20 w-20 shrink-0 rounded-lg object-cover" />}
-      <div className="flex-1 space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <b>{item.isVeg === true ? '🟢 ' : item.isVeg === false ? '🔴 ' : ''}{item.name}</b>
-            {item.description && <p className="text-xs text-stone-500">{item.description}</p>}
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="opt-title" className="max-h-[90vh] w-full overflow-y-auto rounded-t-[20px] bg-white sm:max-w-md sm:rounded-[20px]" onClick={(e) => e.stopPropagation()}>
+        {item.imageUrl && <img src={item.imageUrl} alt="" className="aspect-[16/9] w-full object-cover" />}
+        <div className="p-5">
+          <div className="flex items-start gap-3">
+            <h2 id="opt-title" className="flex-1 text-lg font-bold">{item.name}</h2>
+            <button className="rounded-[10px] p-1.5 hover:bg-bg" onClick={onClose} aria-label="Close"><IconClose className="h-5 w-5" /></button>
           </div>
-          <div className="text-right text-sm font-semibold">
-            {money(unit)}
-            {!variation && item.discountPrice != null && <div className="text-xs text-stone-400 line-through">{money(item.price)}</div>}
+          {item.description && <p className="mt-1 text-sm text-slate">{item.description}</p>}
+
+          {item.variations.length > 0 && (
+            <fieldset className="mt-5">
+              <legend className="text-sm font-semibold">Choose one</legend>
+              <div className="mt-2 divide-y divide-line rounded-[10px] border border-line">
+                {item.variations.map((v) => (
+                  <label key={v.name} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+                    <input type="radio" name="variation" checked={variation === v.name} onChange={() => setVariation(v.name)} className="accent-[var(--brand-deep)]" />
+                    <span className="flex-1">{v.name}</span>
+                    <span className="text-slate">{money(v.price)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {item.addons.length > 0 && (
+            <fieldset className="mt-5">
+              <legend className="text-sm font-semibold">Add extras <span className="font-normal text-slate">(optional)</span></legend>
+              <div className="mt-2 divide-y divide-line rounded-[10px] border border-line">
+                {item.addons.map((a) => (
+                  <label key={a.name} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+                    <input type="checkbox" checked={addons.includes(a.name)} className="accent-[var(--brand-deep)]"
+                      onChange={(e) => setAddons(e.target.checked ? [...addons, a.name] : addons.filter((x) => x !== a.name))} />
+                    <span className="flex-1">{a.name}</span>
+                    <span className="text-slate">+{money(a.price)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="mt-6 flex items-center gap-3">
+            <div className="flex items-center rounded-[10px] border border-line">
+              <button className="h-11 w-11 text-lg" onClick={() => setQ(Math.max(1, qty - 1))} aria-label="Fewer">−</button>
+              <span className="w-8 text-center font-semibold" aria-live="polite">{qty}</span>
+              <button className="h-11 w-11 text-lg" onClick={() => setQ(Math.min(20, qty + 1))} aria-label="More">+</button>
+            </div>
+            <button
+              className="btn-primary h-11 flex-1"
+              onClick={() => {
+                for (let i = 0; i < qty; i++) addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons });
+                onClose();
+              }}
+            >
+              Add {qty} for {money(unit * qty)}
+            </button>
           </div>
         </div>
-        {item.variations.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {item.variations.map((v) => (
-              <button key={v.name} className={`badge border ${variation === v.name ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300'}`} onClick={() => setVariation(v.name)}>{v.name}</button>
-            ))}
-          </div>
-        )}
-        {item.addons.length > 0 && (
-          <div className="flex flex-wrap gap-3 text-xs">
-            {item.addons.map((a) => (
-              <label key={a.name} className="flex items-center gap-1">
-                <input type="checkbox" checked={addons.includes(a.name)} onChange={(e) => setAddons(e.target.checked ? [...addons, a.name] : addons.filter((x) => x !== a.name))} />
-                {a.name} +{money(a.price)}
-              </label>
-            ))}
-          </div>
-        )}
-        <button className="btn-primary" disabled={!store.isOpen || soldOut} onClick={() => {
-          addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons });
-          setAdded(true);
-          setTimeout(() => setAdded(false), 1200);
-        }}>{soldOut ? 'Sold out' : added ? 'Added ✓' : 'Add'}</button>
       </div>
     </div>
+  );
+}
+
+function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; onOptions: (i: Item) => void }) {
+  const [added, setAdded] = useState(false);
+  const soldOut = item.stock !== null && item.stock <= 0;
+  const off = pct(item.price, item.discountPrice);
+  const hasOptions = item.variations.length > 0 || item.addons.length > 0;
+  const fromPrice = item.variations.length ? Math.min(...item.variations.map((v) => v.price)) : item.discountPrice ?? item.price;
+
+  const add = () => {
+    if (hasOptions) return onOptions(item);
+    addToCart(store, { itemId: item.id, name: item.name, unitPrice: item.discountPrice ?? item.price });
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1200);
+  };
+
+  return (
+    <li className="flex gap-4 rounded-[14px] border border-line bg-white p-4">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <VegMark veg={item.isVeg} />
+          {off > 0 && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-text">{off}% off</span>}
+        </div>
+        <h3 className="mt-1.5 font-semibold leading-snug">{item.name}</h3>
+        <div className="mt-1 text-sm">
+          {item.variations.length > 0 && <span className="text-slate">From </span>}
+          <b>{money(fromPrice)}</b>
+          {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
+        </div>
+        {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
+        {item.stock !== null && item.stock > 0 && item.stock <= 5 && <p className="mt-2 text-xs font-medium text-warning">Only {item.stock} left</p>}
+      </div>
+      <div className="w-28 shrink-0 sm:w-32">
+        <div className="relative">
+          <div className="aspect-square overflow-hidden rounded-[10px] bg-bg">
+            {item.imageUrl
+              ? <img src={item.imageUrl.replace('w=800', 'w=320')} alt="" className="h-full w-full object-cover" loading="lazy" />
+              : <div className="flex h-full items-center justify-center text-line"><IconStore className="h-8 w-8" /></div>}
+          </div>
+          <button
+            className="absolute -bottom-3 left-1/2 w-[84%] -translate-x-1/2 rounded-[10px] border border-line bg-white py-1.5 text-sm font-bold text-brand-text shadow-[var(--shadow-card)] hover:bg-brand-soft disabled:cursor-not-allowed disabled:text-slate"
+            disabled={!store.isOpen || soldOut}
+            onClick={add}
+          >
+            {soldOut ? 'Sold out' : added ? 'Added' : 'Add'}
+          </button>
+        </div>
+        {hasOptions && !soldOut && <div className="mt-5 text-center text-[11px] text-slate">Options available</div>}
+      </div>
+    </li>
   );
 }
 
@@ -63,51 +162,133 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params);
   const { data, error } = useApi<StoreDetail>(`/stores/${id}`);
   const cart = useCart();
-  if (error) return <ErrorNote error={error} />;
-  if (!data) return <Spinner />;
+  const [q, setQ] = useState('');
+  const [options, setOptions] = useState<Item | null>(null);
 
-  const groups = [
-    ...data.categories.map((c) => ({ name: c.name, items: data.items.filter((i) => i.categoryId === c.id) })),
-    { name: 'More', items: data.items.filter((i) => !i.categoryId || !data.categories.some((c) => c.id === i.categoryId)) },
-  ].filter((g) => g.items.length);
+  const groups = useMemo(() => {
+    if (!data) return [];
+    const term = q.trim().toLowerCase();
+    const match = (i: Item) => !term || i.name.toLowerCase().includes(term) || (i.description ?? '').toLowerCase().includes(term);
+    return [
+      ...data.categories.map((c) => ({ id: `c${c.id}`, name: c.name, items: data.items.filter((i) => i.categoryId === c.id && match(i)) })),
+      { id: 'more', name: 'More', items: data.items.filter((i) => (!i.categoryId || !data.categories.some((c) => c.id === i.categoryId)) && match(i)) },
+    ].filter((g) => g.items.length);
+  }, [data, q]);
+
+  if (error) return <ErrorNote error={error} />;
+  if (!data) {
+    return (
+      <div aria-busy="true">
+        <div className="skeleton h-48 w-full rounded-[20px]" />
+        <div className="mt-6 grid gap-3 md:grid-cols-2">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-36" />)}</div>
+      </div>
+    );
+  }
+
   const mine = cart?.storeId === data.id ? cart : null;
+  const count = mine?.lines.reduce((s, l) => s + l.quantity, 0) ?? 0;
   const subtotal = mine?.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0) ?? 0;
+  const rating = data.ratingCount ? Math.round((data.ratingSum / data.ratingCount) * 10) / 10 : null;
+  const belowMin = data.minOrder > 0 && subtotal < data.minOrder;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-extrabold">{data.name}</h1>
-          <p className="text-sm text-stone-500">{data.address} · about {data.prepMinutes} min to prepare {data.minOrder ? `· min order ${money(data.minOrder)}` : ''}</p>
-          {!data.isOpen && <p className="mt-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">This store is closed right now.</p>}
+    <>
+      {/* Store header */}
+      <div className="overflow-hidden rounded-[20px] border border-line bg-white">
+        <div className="relative h-40 bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
+          <div className="absolute inset-0 bg-gradient-to-t from-ink/50 to-transparent" />
         </div>
-        {groups.map((g) => (
-          <section key={g.name} className="space-y-3">
-            <h2 className="font-bold">{g.name}</h2>
-            <div className="grid gap-3 md:grid-cols-2">{g.items.map((i) => <ItemCard key={i.id} store={data} item={i} />)}</div>
-          </section>
-        ))}
-      </div>
-      <aside className="card h-fit space-y-3 lg:sticky lg:top-20">
-        <h2 className="font-bold">Your cart</h2>
-        {!mine ? <p className="text-sm text-stone-500">Add items to start.</p> : (
-          <>
-            {mine.lines.map((l) => (
-              <div key={l.key} className="flex items-center justify-between gap-2 text-sm">
-                <span className="flex-1">{l.name}</span>
-                <div className="flex items-center gap-1">
-                  <button className="btn-ghost px-2 py-0" onClick={() => setQty(l.key, l.quantity - 1)}>−</button>
-                  <span className="w-5 text-center">{l.quantity}</span>
-                  <button className="btn-ghost px-2 py-0" onClick={() => setQty(l.key, l.quantity + 1)}>+</button>
-                </div>
-                <span className="w-20 text-right">{money(l.unitPrice * l.quantity)}</span>
-              </div>
-            ))}
-            <div className="flex justify-between border-t pt-2 font-semibold"><span>Subtotal</span><span>{money(subtotal)}</span></div>
-            <Link href="/checkout" className="btn-primary w-full">Checkout</Link>
-          </>
+        <div className="flex flex-wrap items-end gap-4 px-5 pb-5 sm:px-8">
+          <div className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-white bg-bg shadow-[var(--shadow-card)]">
+            {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <IconStore className="h-9 w-9 text-slate" />}
+          </div>
+          <div className="min-w-0 flex-1 pt-3">
+            <h1 className="text-[26px] font-bold tracking-tight">{data.name}</h1>
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate"><IconPin className="h-4 w-4" />{data.address}</p>
+          </div>
+          <dl className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-sm">
+            <div><dt className="text-slate">Status</dt><dd className={`font-semibold ${data.isOpen ? 'text-success' : 'text-error'}`}>{data.isOpen ? 'Open now' : 'Closed'}</dd></div>
+            <div><dt className="text-slate">Prep time</dt><dd className="font-semibold">{data.prepMinutes} min</dd></div>
+            {data.minOrder > 0 && <div><dt className="text-slate">Min. order</dt><dd className="font-semibold">{money(data.minOrder)}</dd></div>}
+            {rating !== null && <div><dt className="text-slate">Rating</dt><dd className="font-semibold"><span className="text-brand">★</span> {rating} <span className="font-normal text-slate">({data.ratingCount})</span></dd></div>}
+          </dl>
+        </div>
+        {data.isDemo && (
+          <p className="border-t border-line bg-bg px-5 py-3 text-sm text-slate sm:px-8">
+            This is a sample store that shows how Xaritoo works. You can browse and fill a cart, but it can&apos;t take orders.
+          </p>
         )}
-      </aside>
-    </div>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[200px_1fr_320px]">
+        {/* Category index */}
+        <nav aria-label="Menu sections" className="hidden lg:block">
+          <ul className="sticky top-40 space-y-1 text-sm">
+            {groups.map((g) => (
+              <li key={g.id}><a href={`#${g.id}`} className="block rounded-[10px] px-3 py-2 text-slate hover:bg-white hover:text-ink">{g.name} <span className="text-slate/70">{g.items.length}</span></a></li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="min-w-0">
+          <div className="sticky top-[118px] z-10 -mx-1 bg-bg px-1 pb-3 lg:top-[126px]">
+            <label className="flex h-11 items-center rounded-[10px] border border-line bg-white focus-within:border-brand">
+              <IconSearch className="ml-3 h-5 w-5 text-slate" />
+              <span className="sr-only">Search this store</span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search in ${data.name}`} className="h-full flex-1 bg-transparent px-3 text-sm outline-none" />
+            </label>
+            <div className="mt-2 flex gap-2 overflow-x-auto lg:hidden">
+              {groups.map((g) => <a key={g.id} href={`#${g.id}`} className="whitespace-nowrap rounded-full border border-line bg-white px-3 py-1 text-sm">{g.name}</a>)}
+            </div>
+          </div>
+          {!groups.length ? (
+            <p className="rounded-[14px] border border-dashed border-line bg-white p-8 text-center text-slate">Nothing matches “{q}” in this store.</p>
+          ) : groups.map((g) => (
+            <section key={g.id} id={g.id} className="scroll-mt-48 pb-6">
+              <h2 className="mb-3 text-lg font-bold">{g.name}</h2>
+              <ul className="grid gap-4 pb-3 xl:grid-cols-2">
+                {g.items.map((i) => <ItemRow key={i.id} store={data} item={i} onOptions={setOptions} />)}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        {/* Cart */}
+        <aside className="hidden h-fit rounded-[14px] border border-line bg-white p-5 lg:sticky lg:top-40 lg:block">
+          <h2 className="flex items-center gap-2 font-bold"><IconCart className="h-5 w-5" /> Your cart</h2>
+          {!mine ? (
+            <p className="mt-3 text-sm text-slate">Items you add from {data.name} appear here.</p>
+          ) : (
+            <>
+              <ul className="mt-4 space-y-3">
+                {mine.lines.map((l) => (
+                  <li key={l.key} className="text-sm">
+                    <div className="flex justify-between gap-2"><span className="flex-1">{l.name}</span><span className="font-medium">{money(l.unitPrice * l.quantity)}</span></div>
+                    <div className="mt-1.5 flex items-center rounded-[8px] border border-line w-fit">
+                      <button className="h-7 w-7" onClick={() => setQty(l.key, l.quantity - 1)} aria-label={`Remove one ${l.name}`}>−</button>
+                      <span className="w-6 text-center">{l.quantity}</span>
+                      <button className="h-7 w-7" onClick={() => setQty(l.key, l.quantity + 1)} aria-label={`Add one ${l.name}`}>+</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-4 flex justify-between border-t border-line pt-3 font-semibold"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+              {belowMin && <p className="mt-2 text-xs text-warning">Add {money(data.minOrder - subtotal)} more to reach the minimum order.</p>}
+              <Link href="/checkout" className={`btn-primary mt-4 w-full ${belowMin ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={belowMin}>Go to checkout</Link>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {/* Mobile cart bar */}
+      {mine && count > 0 && (
+        <Link href="/checkout" className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-[14px] bg-ink px-5 py-3.5 text-white shadow-[var(--shadow-popover)] lg:hidden">
+          <span className="text-sm">{count} {count === 1 ? 'item' : 'items'}, <b>{money(subtotal)}</b></span>
+          <span className="font-semibold">View cart</span>
+        </Link>
+      )}
+
+      {options && <OptionsDialog store={data} item={options} onClose={() => setOptions(null)} />}
+    </>
   );
 }

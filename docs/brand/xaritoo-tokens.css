@@ -1,0 +1,26 @@
+:root {
+  --xaritoo-orange: #FA812F;
+  --xaritoo-orange-deep: #E9681C;
+  --xaritoo-orange-soft: #FFF0E5;
+  --xaritoo-white: #FFFFFF;
+  --xaritoo-ink: #202124;
+  --xaritoo-slate: #667085;
+  --xaritoo-bg: #F7F8FA;
+  --xaritoo-border: #E5E7EB;
+  --xaritoo-success: #16865B;
+  --xaritoo-warning: #B7791F;
+  --xaritoo-error: #DC4545;
+  --font-en: "Inter", Arial, sans-serif;
+  --font-ne: "Noto Sans Devanagari", Mangal, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --shadow-card: 0 2px 12px rgba(32,33,36,.06);
+  --shadow-popover: 0 12px 32px rgba(32,33,36,.12);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --space-12: 48px; --space-16: 64px;
+}
+html { font-family: var(--font-en); color: var(--xaritoo-ink); }
+[lang="ne"], .font-nepali { font-family: var(--font-ne); }

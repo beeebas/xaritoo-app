@@ -122,6 +122,7 @@ describe('Phase 1 flows', () => {
     expect(detail.body.items).toHaveLength(2);
     const search = await http.get('/v1/search').query({ ...KTM, q: 'momo' }).expect(200);
     expect(search.body.items[0].name).toBe('Buff Momo');
+    expect(search.body.items[0].storeName).toBeTruthy();
 
     await http.post('/v1/orders/quote').set(as(customerT))
       .send({ storeId, items: [{ itemId: momoId, quantity: 1 }], drop: HOME }).expect(400); // needs a variation
@@ -342,7 +343,40 @@ describe('Phase 1 flows', () => {
     const d = await http.get('/v1/admin/dashboard').set(as(adminT)).expect(200);
     expect(d.body.deliveredToday).toBeGreaterThanOrEqual(2);
     expect(d.body.platformIncome).toBeGreaterThan(0);
+    expect(d.body.daily).toHaveLength(14);
+    expect(d.body.daily.reduce((s: number, r: { orders: number }) => s + r.orders, 0)).toBeGreaterThanOrEqual(2);
     await http.get('/v1/admin/dashboard').set(as(customerT)).expect(403);
     await http.get('/v1/rider/offers').set(as(customerT)).expect(403);
+  });
+
+  it('sample catalog loads, refuses orders, is audited and can be removed', async () => {
+    const before = await http.get('/v1/admin/sample-catalog').set(as(adminT)).expect(200);
+    expect(before.body.stores).toBe(0);
+    await http.post('/v1/admin/sample-catalog').set(as(customerT)).expect(403);
+
+    const loaded = await http.post('/v1/admin/sample-catalog').set(as(adminT)).expect(201);
+    expect(loaded.body.stores).toBeGreaterThan(10);
+    const again = await http.post('/v1/admin/sample-catalog').set(as(adminT)).expect(201);
+    expect(again.body.created).toBe(false);
+
+    const list = await http.get('/v1/stores').query(KTM).expect(200);
+    const sample = list.body.find((s: { isDemo: boolean; name: string }) => s.isDemo && s.name === 'Himalayan Momo Kitchen');
+    expect(sample).toBeTruthy();
+    const detail = await http.get(`/v1/stores/${sample.id}`).expect(200);
+    const item = detail.body.items.find((i: { name: string }) => i.name === 'Veg steamed momo');
+    const order = { storeId: sample.id, items: [{ itemId: item.id, quantity: 2 }], drop: HOME, paymentMethod: 'cod' };
+    await http.post('/v1/orders/quote').set(as(customerT)).send(order).expect(201);
+    const refused = await http.post('/v1/orders').set(as(customerT)).send(order).expect(400);
+    expect(refused.body.message).toMatch(/sample store/);
+
+    const audit = await http.get('/v1/admin/audit-logs').set(as(adminT)).expect(200);
+    expect(audit.body.rows[0].path).toBe('/v1/admin/sample-catalog');
+    expect(audit.body.rows[0].action).toBe('POST');
+    await http.get('/v1/admin/audit-logs').set(as(customerT)).expect(403);
+
+    const removed = await http.delete('/v1/admin/sample-catalog').set(as(adminT)).expect(200);
+    expect(removed.body.removed).toBe(loaded.body.stores);
+    const after = await http.get('/v1/stores').query(KTM).expect(200);
+    expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
   });
 });
