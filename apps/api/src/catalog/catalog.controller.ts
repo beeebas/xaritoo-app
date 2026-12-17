@@ -90,9 +90,10 @@ export class CatalogController {
       .where(and(inArray(items.storeId, ids), eq(items.available, true), or(ilike(items.name, term), ilike(items.description, term))))
       .limit(50);
     const needle = (q.q ?? '').toLowerCase();
+    const byId = new Map(zoneStores.map((s) => [s.id, s]));
     return {
       stores: zoneStores.filter((s) => s.name.toLowerCase().includes(needle)),
-      items: matchedItems,
+      items: matchedItems.map((i) => ({ ...i, storeName: byId.get(i.storeId)?.name ?? '', storeOpen: byId.get(i.storeId)?.isOpen ?? false })),
     };
   }
 }

@@ -55,7 +55,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             <Status value={data.status} />
           </div>
           {active && stepIndex >= 0 && (
-            <div className="flex gap-1">{STEPS.map((s, i) => <div key={s} title={STATUS_LABEL[s]} className={`h-2 flex-1 rounded ${i <= stepIndex ? 'bg-[var(--brand)]' : 'bg-stone-200'}`} />)}</div>
+            <div className="flex gap-1">{STEPS.map((s, i) => <div key={s} title={STATUS_LABEL[s]} className={`h-2 flex-1 rounded ${i <= stepIndex ? 'bg-[var(--brand)]' : 'bg-line'}`} />)}</div>
           )}
           {data.cancelReason && <p className="text-sm text-stone-600">Reason: {data.cancelReason}. {data.paymentStatus === 'refunded' && 'Your money is back in your wallet.'}</p>}
           {active && data.deliveryOtp && (

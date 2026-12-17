@@ -30,7 +30,7 @@ function defaults(): SettingsShape {
   return {
     business: {
       name: env.BUSINESS_NAME ?? 'Xaritoo', logoUrl: '', supportPhone: '', supportEmail: '', address: 'Kathmandu, Nepal',
-      primaryColor: '#e11d48',
+      primaryColor: '#FA812F',
     },
     payments: {
       cod: { enabled: true },

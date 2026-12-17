@@ -7,8 +7,8 @@ import { useSearchParams } from 'next/navigation';
 import { Empty, ErrorNote, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { CITIES, Loc, saveLocation, useLocation } from '@/lib/hooks';
-import { money } from '@/lib/format';
-import type { StoreCard } from '@/lib/types';
+import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
+import type { StoreCard as Store } from '@/lib/types';
 import { IconBag, IconBasket, IconBowl, IconBox, IconPin } from '@/components/icons';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
@@ -35,7 +35,7 @@ function LocationPicker({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 rounded-[28px] border border-line bg-white p-6 md:p-8">
+    <div className="mx-auto max-w-3xl space-y-5 rounded-[20px] border border-line bg-white p-6 md:p-8">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">Where should we deliver?</h1>
         <p className="mt-1 text-ink-soft">Choose your city, share your location, or tap the map to drop a pin.</p>
@@ -62,7 +62,7 @@ function Home() {
   const [picking, setPicking] = useState(false);
   const [info, setInfo] = useState<Resolve | null>(null);
   const [module, setModule] = useState<string | null>(null);
-  const [stores, setStores] = useState<StoreCard[] | null>(null);
+  const [stores, setStores] = useState<Store[] | null>(null);
   const [q, setQ] = useState('');
 
   useEffect(() => { setPicking(params.get('pick') === '1'); }, [params]);
@@ -73,14 +73,18 @@ function Home() {
     api<Resolve>(`/zones/resolve?lat=${loc.lat}&lng=${loc.lng}`).then((r) => {
       setInfo(r);
       const first = r.modules.find((m) => m.kind === 'goods');
-      setModule((cur) => (cur && r.modules.some((m) => m.slug === cur) ? cur : first?.slug ?? null));
+      const wanted = params.get('module');
+      setModule((cur) => {
+        if (wanted && r.modules.some((m) => m.slug === wanted)) return wanted;
+        return cur && r.modules.some((m) => m.slug === cur) ? cur : first?.slug ?? null;
+      });
     });
-  }, [loc]);
+  }, [loc, params]);
 
   useEffect(() => {
     if (!loc || !module || !info?.zone) return;
     setStores(null);
-    api<StoreCard[]>(`/stores?lat=${loc.lat}&lng=${loc.lng}&module=${module}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then(setStores).catch(() => setStores([]));
+    api<Store[]>(`/stores?lat=${loc.lat}&lng=${loc.lng}&module=${module}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then(setStores).catch(() => setStores([]));
   }, [loc, module, info, q]);
 
   if (!loc || picking) return <LocationPicker onDone={() => setPicking(false)} />;
@@ -96,25 +100,25 @@ function Home() {
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-[28px] bg-ink p-7 text-white md:p-9">
-        <button onClick={() => setPicking(true)} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
-          <IconPin className="h-4 w-4 text-marigold" /> {loc.line}, {info.zone.name}
-        </button>
-        <h1 className="mt-4 max-w-xl text-3xl font-extrabold tracking-tight md:text-4xl">What would you like today?</h1>
-        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full border-[22px] border-brand/40" />
-        <div className="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full border-[16px] border-marigold/30" />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <button onClick={() => setPicking(true)} className="inline-flex items-center gap-1.5 text-sm text-slate hover:text-ink">
+            <IconPin className="h-4 w-4 text-brand-text" /> {loc.line}, {info.zone.name} <span className="link">Change</span>
+          </button>
+          <h1 className="mt-1 text-[28px] font-bold tracking-tight">What would you like today?</h1>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
         {info.modules.map((m) =>
           m.kind === 'parcel' ? (
-            <Link key={m.id} href="/parcel" className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4 font-semibold hover:border-ink">
-              <ModIcon slug={m.slug} className="h-7 w-7 text-brand" />{m.name}
+            <Link key={m.id} href="/parcel" className="flex items-center gap-3 rounded-[14px] border border-line bg-white p-4 font-semibold hover:border-slate">
+              <ModIcon slug={m.slug} className="h-7 w-7 text-slate" />{m.name}
             </Link>
           ) : (
             <button key={m.id} onClick={() => setModule(m.slug)} aria-pressed={module === m.slug}
-              className={`flex items-center gap-3 rounded-2xl border p-4 text-left font-semibold transition ${module === m.slug ? 'border-brand bg-brand text-white' : 'border-line bg-white hover:border-ink'}`}>
-              <ModIcon slug={m.slug} className={`h-7 w-7 ${module === m.slug ? 'text-white' : 'text-brand'}`} />{m.name}
+              className={`flex items-center gap-3 rounded-[14px] border p-4 text-left font-semibold transition ${module === m.slug ? 'border-brand bg-brand-soft text-ink' : 'border-line bg-white hover:border-slate'}`}>
+              <ModIcon slug={m.slug} className={`h-7 w-7 ${module === m.slug ? 'text-brand-text' : 'text-slate'}`} />{m.name}
             </button>
           ),
         )}
@@ -123,25 +127,9 @@ function Home() {
       {module && (
         <>
           <input className="input py-3.5 text-base" placeholder="Search restaurants and stores" value={q} onChange={(e) => setQ(e.target.value)} />
-          {!stores ? <Spinner /> : !stores.length ? <Empty>No stores here yet.</Empty> : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {stores.map((s) => (
-                <Link key={s.id} href={`/store/${s.id}`} className={`group overflow-hidden rounded-[22px] border border-line bg-white transition hover:border-ink ${s.isOpen ? '' : 'opacity-60'}`}>
-                  <div className="relative h-40 bg-mist bg-cover bg-center" style={s.coverUrl ? { backgroundImage: `url(${s.coverUrl})` } : {}}>
-                    {!s.coverUrl && <div className="dhaka absolute inset-x-0 bottom-0 opacity-80" />}
-                    {s.isOpen && <span className="absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-ink">{s.etaMinutes} min</span>}
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <b className="text-lg leading-tight">{s.name}</b>{s.rating && <span className="shrink-0 rounded-full bg-marigold/20 px-2 py-0.5 text-sm font-semibold">★ {s.rating}</span>}
-                    </div>
-                    <div className="mt-1 truncate text-sm text-ink-soft">{s.address}</div>
-                    <div className="mt-3 text-sm text-ink-soft">
-                      {s.isOpen ? <>{s.distanceKm} km away, delivery <b className="text-ink">{money(s.deliveryFee)}</b></> : 'Closed now'}
-                    </div>
-                  </div>
-                </Link>
-              ))}
+          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>No stores here yet.</Empty> : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {stores.map((s) => <StoreCard key={s.id} s={s} />)}
             </div>
           )}
         </>

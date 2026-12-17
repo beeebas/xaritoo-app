@@ -122,6 +122,7 @@ describe('Phase 1 flows', () => {
     expect(detail.body.items).toHaveLength(2);
     const search = await http.get('/v1/search').query({ ...KTM, q: 'momo' }).expect(200);
     expect(search.body.items[0].name).toBe('Buff Momo');
+    expect(search.body.items[0].storeName).toBeTruthy();
 
     await http.post('/v1/orders/quote').set(as(customerT))
       .send({ storeId, items: [{ itemId: momoId, quantity: 1 }], drop: HOME }).expect(400); // needs a variation
