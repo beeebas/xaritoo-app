@@ -19,6 +19,7 @@ const NAV = [
   ['/admin/coupons', 'Coupons'],
   ['/admin/finance', 'Finance'],
   ['/admin/settings', 'Settings'],
+  ['/admin/audit', 'Audit log'],
 ] as const;
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

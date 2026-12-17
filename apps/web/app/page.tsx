@@ -6,6 +6,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
+import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
 import {
   IconArrow, IconBag, IconBasket, IconBike, IconBowl, IconBox, IconBuilding, IconPill, IconPin,
   IconShield, IconStore, IconTag, IconTool, IconTruck, IconWallet,
@@ -53,6 +54,44 @@ function SectionHead({ title, sub, action }: { title: string; sub?: string; acti
       </div>
       {action}
     </div>
+  );
+}
+
+/** Item rows from stores that deliver to the customer: what is on offer, then a mix across stores. */
+function NearbyItems() {
+  const loc = useLocation();
+  const [hits, setHits] = useState<ProductHit[] | null>(null);
+  useEffect(() => {
+    if (!loc) return;
+    setHits(null);
+    api<{ items: ProductHit[] }>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=`)
+      .then((r) => setHits(r.items.filter((i) => i.imageUrl)))
+      .catch(() => setHits([]));
+  }, [loc]);
+  if (!loc || (hits && hits.length < 4)) return null;
+
+  const deals = hits ? hits.filter((h) => h.discountPrice !== null && h.discountPrice < h.price).slice(0, 6) : null;
+  // one item per store first, so the row shows the variety on offer
+  const mix = hits ? (() => {
+    const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
+    for (const h of hits) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
+    return [...first, ...rest].slice(0, 12);
+  })() : null;
+
+  const Row = ({ title, sub, list, count }: { title: string; sub: string; list: ProductHit[] | null; count: number }) => (
+    <section className="mx-auto mt-16 max-w-[1440px] px-4 lg:px-8">
+      <SectionHead title={title} sub={sub} action={<Link href="/shop" className="link inline-flex items-center gap-1 text-sm">Browse stores <IconArrow className="h-4 w-4" /></Link>} />
+      <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
+        {list ? list.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: count }, (_, i) => <li key={i}><ProductCardSkeleton /></li>)}
+      </ul>
+    </section>
+  );
+
+  return (
+    <>
+      {(!deals || deals.length >= 3) && <Row title="Offers near you" sub="Discounts from stores that deliver to you." list={deals} count={6} />}
+      <Row title="Something for everyone" sub={`Dishes, groceries and products available in ${loc.line}.`} list={mix} count={12} />
+    </>
   );
 }
 
@@ -220,6 +259,8 @@ export default function Home() {
         </section>
 
         <NearbyStores />
+
+        <NearbyItems />
 
         {/* Delivery */}
         <section className="mx-auto mt-16 max-w-[1440px] px-4 lg:px-8">

@@ -168,6 +168,9 @@ export class OrdersService {
     return this.db.transaction(async (tx) => {
       await this.checkMethod(input.paymentMethod);
       const q = await this.quoteGoods(userId, input, tx);
+      if (q.store.isDemo) {
+        throw new BadRequestException('This is a sample store for previewing Xaritoo, so it cannot take orders yet.');
+      }
       this.checkCod(input.paymentMethod, q.summary.total, q.zone);
       for (const l of q.lines) {
         if (l.item.stock === null) continue;

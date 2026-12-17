@@ -149,6 +149,8 @@ export const stores = pgTable('stores', {
   ratingSum: integer('rating_sum').notNull().default(0),
   ratingCount: integer('rating_count').notNull().default(0),
   balance: money('balance'),
+  /** Sample catalog store: browsable, but orders are refused. Admin can remove all samples at once. */
+  isDemo: boolean('is_demo').notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -332,3 +334,16 @@ export const settings = pgTable('settings', {
   key: varchar('key', { length: 80 }).primaryKey(),
   value: jsonb('value').notNull(),
 });
+
+/** Every write an admin makes: who, what, when. Field names only, never values, so secrets never land here. */
+export const auditLogs = pgTable('audit_logs', {
+  id: serial('id').primaryKey(),
+  actorId: integer('actor_id').references(() => users.id),
+  actorRole: varchar('actor_role', { length: 20 }),
+  action: varchar('action', { length: 10 }).notNull(),
+  path: text('path').notNull(),
+  status: integer('status').notNull(),
+  fields: jsonb('fields').$type<string[]>().notNull().default([]),
+  ip: varchar('ip', { length: 64 }),
+  createdAt: createdAt(),
+}, (t) => [index('audit_logs_created_idx').on(t.createdAt), index('audit_logs_actor_idx').on(t.actorId)]);

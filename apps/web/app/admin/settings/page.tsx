@@ -25,6 +25,44 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
+function SampleCatalog() {
+  const [st, setSt] = useState<{ stores: number; items: number } | null>(null);
+  const a = useAction();
+  const refresh = () => api<{ stores: number; items: number }>('/admin/sample-catalog').then(setSt).catch(() => undefined);
+  useEffect(() => { refresh(); }, []);
+  const on = !!st && st.stores > 0;
+  return (
+    <section className="card space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-2xl">
+          <h2 className="font-semibold">Sample catalog</h2>
+          <p className="mt-1 text-sm text-slate">
+            Fills every city with example restaurants, marts and shops so the website looks complete before real businesses join.
+            Sample stores show a Sample label and refuse orders. Remove them when your own stores are live.
+          </p>
+        </div>
+        <span className={`badge ${on ? 'bg-[#e7f5ee] text-success' : 'bg-bg text-slate'}`}>
+          {st === null ? 'Checking' : on ? `On: ${st.stores} stores, ${st.items} items` : 'Off'}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {on ? (
+          <button className="btn-danger" disabled={a.busy} onClick={() => {
+            if (!window.confirm('Remove every sample store and its menu? Real stores are not affected.')) return;
+            a.run(async () => { await api('/admin/sample-catalog', { method: 'DELETE' }); await refresh(); }, 'Sample catalog removed');
+          }}>Remove sample catalog</button>
+        ) : (
+          <button className="btn-primary" disabled={a.busy || st === null} onClick={() =>
+            a.run(async () => { await api('/admin/sample-catalog', { method: 'POST' }); await refresh(); }, 'Sample catalog added')
+          }>Add sample catalog</button>
+        )}
+        <Saved text={a.done} />
+      </div>
+      <ErrorNote error={a.error} />
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { data, error } = useApi<S>('/admin/settings');
   const [s, setS] = useState<S | null>(null);
@@ -47,6 +85,7 @@ export default function SettingsPage() {
     <>
       <PageTitle>Settings</PageTitle>
       <div className="space-y-6">
+        <SampleCatalog />
         <section className="card space-y-3">
           <h2 className="font-semibold">Business</h2>
           <div className="grid gap-3 md:grid-cols-2">
