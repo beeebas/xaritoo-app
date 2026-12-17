@@ -1,0 +1,334 @@
+/**
+ * Database schema for the super app (Phase 0 and Phase 1).
+ * All money is stored as integer minor units (paisa for NPR) to avoid rounding errors.
+ */
+import {
+  pgTable, pgEnum, serial, integer, bigint, text, varchar, boolean, timestamp,
+  jsonb, doublePrecision, uniqueIndex, index,
+} from 'drizzle-orm/pg-core';
+
+const money = (name: string) => bigint(name, { mode: 'number' }).notNull().default(0);
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+export const userRole = pgEnum('user_role', ['customer', 'vendor', 'rider', 'admin']);
+export const approvalStatus = pgEnum('approval_status', ['pending', 'approved', 'rejected', 'suspended']);
+export const orderType = pgEnum('order_type', ['goods', 'parcel']);
+export const orderStatus = pgEnum('order_status', [
+  'pending_payment', 'placed', 'accepted', 'preparing', 'ready', 'picked_up', 'delivered',
+  'cancelled', 'rejected',
+]);
+export const paymentMethod = pgEnum('payment_method', ['cod', 'wallet', 'esewa', 'khalti']);
+export const paymentStatus = pgEnum('payment_status', ['unpaid', 'paid', 'refunded', 'failed']);
+
+/** A country the platform runs in. Drives currency, VAT and phone format. */
+export const countries = pgTable('countries', {
+  id: serial('id').primaryKey(),
+  code: varchar('code', { length: 2 }).notNull().unique(),
+  name: text('name').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  phonePrefix: varchar('phone_prefix', { length: 6 }).notNull(),
+  vatRateBp: integer('vat_rate_bp').notNull().default(0),
+  timezone: text('timezone').notNull(),
+  active: boolean('active').notNull().default(true),
+});
+
+/** A business line such as food, ecommerce, grocery, pharmacy, parcel. */
+export const modules = pgTable('modules', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 40 }).notNull().unique(),
+  name: text('name').notNull(),
+  kind: varchar('kind', { length: 20 }).notNull(), // goods | parcel | ride | booking
+  defaultCommissionBp: integer('default_commission_bp').notNull().default(1500),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
+/**
+ * A city area drawn on the map. Polygon is a list of [lng, lat] points.
+ * Fee rules live here so each city can price differently.
+ */
+export const zones = pgTable('zones', {
+  id: serial('id').primaryKey(),
+  countryId: integer('country_id').notNull().references(() => countries.id),
+  name: text('name').notNull(),
+  city: text('city').notNull(),
+  polygon: jsonb('polygon').$type<[number, number][]>().notNull(),
+  deliveryBaseFee: money('delivery_base_fee'),
+  deliveryBaseKm: doublePrecision('delivery_base_km').notNull().default(3),
+  deliveryPerKmFee: money('delivery_per_km_fee'),
+  maxDeliveryKm: doublePrecision('max_delivery_km').notNull().default(10),
+  riderShareBp: integer('rider_share_bp').notNull().default(8000),
+  codLimit: money('cod_limit'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const zoneModules = pgTable('zone_modules', {
+  id: serial('id').primaryKey(),
+  zoneId: integer('zone_id').notNull().references(() => zones.id),
+  moduleId: integer('module_id').notNull().references(() => modules.id),
+  active: boolean('active').notNull().default(true),
+}, (t) => [uniqueIndex('zone_module_uq').on(t.zoneId, t.moduleId)]);
+
+export const parcelCategories = pgTable('parcel_categories', {
+  id: serial('id').primaryKey(),
+  zoneId: integer('zone_id').notNull().references(() => zones.id),
+  name: text('name').notNull(),
+  baseFee: money('base_fee'),
+  perKmFee: money('per_km_fee'),
+  maxWeightKg: doublePrecision('max_weight_kg').notNull().default(10),
+  active: boolean('active').notNull().default(true),
+});
+
+export const users = pgTable('users', {
+  id: serial('id').primaryKey(),
+  phone: varchar('phone', { length: 20 }).notNull().unique(),
+  name: text('name'),
+  email: text('email'),
+  role: userRole('role').notNull().default('customer'),
+  language: varchar('language', { length: 5 }).notNull().default('en'),
+  walletBalance: money('wallet_balance'),
+  loyaltyPoints: integer('loyalty_points').notNull().default(0),
+  blocked: boolean('blocked').notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const otps = pgTable('otps', {
+  id: serial('id').primaryKey(),
+  phone: varchar('phone', { length: 20 }).notNull(),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index('otp_phone_idx').on(t.phone)]);
+
+export const refreshTokens = pgTable('refresh_tokens', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+});
+
+export const addresses = pgTable('addresses', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  label: text('label').notNull().default('Home'),
+  line: text('line').notNull(),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  contactName: text('contact_name'),
+  contactPhone: varchar('contact_phone', { length: 20 }),
+  createdAt: createdAt(),
+});
+
+/** A shop, restaurant, grocery or pharmacy. */
+export const stores = pgTable('stores', {
+  id: serial('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => users.id),
+  moduleId: integer('module_id').notNull().references(() => modules.id),
+  zoneId: integer('zone_id').notNull().references(() => zones.id),
+  name: text('name').notNull(),
+  slug: varchar('slug', { length: 120 }).notNull().unique(),
+  phone: varchar('phone', { length: 20 }),
+  address: text('address').notNull(),
+  lat: doublePrecision('lat').notNull(),
+  lng: doublePrecision('lng').notNull(),
+  logoUrl: text('logo_url'),
+  coverUrl: text('cover_url'),
+  panVat: varchar('pan_vat', { length: 20 }),
+  status: approvalStatus('status').notNull().default('pending'),
+  isOpen: boolean('is_open').notNull().default(true),
+  commissionBp: integer('commission_bp'), // null means module default
+  minOrder: money('min_order'),
+  prepMinutes: integer('prep_minutes').notNull().default(20),
+  packagingFee: money('packaging_fee'),
+  selfDelivery: boolean('self_delivery').notNull().default(false),
+  ratingSum: integer('rating_sum').notNull().default(0),
+  ratingCount: integer('rating_count').notNull().default(0),
+  balance: money('balance'),
+  createdAt: createdAt(),
+});
+
+export const categories = pgTable('categories', {
+  id: serial('id').primaryKey(),
+  storeId: integer('store_id').notNull().references(() => stores.id),
+  name: text('name').notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
+export type ItemVariation = { name: string; price: number };
+export type ItemAddon = { name: string; price: number };
+
+export const items = pgTable('items', {
+  id: serial('id').primaryKey(),
+  storeId: integer('store_id').notNull().references(() => stores.id),
+  categoryId: integer('category_id').references(() => categories.id),
+  name: text('name').notNull(),
+  description: text('description'),
+  imageUrl: text('image_url'),
+  price: money('price'),
+  discountPrice: bigint('discount_price', { mode: 'number' }),
+  variations: jsonb('variations').$type<ItemVariation[]>().notNull().default([]),
+  addons: jsonb('addons').$type<ItemAddon[]>().notNull().default([]),
+  stock: integer('stock'), // null means unlimited (restaurants)
+  isVeg: boolean('is_veg'),
+  available: boolean('available').notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index('items_store_idx').on(t.storeId)]);
+
+export const riders = pgTable('riders', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().unique().references(() => users.id),
+  zoneId: integer('zone_id').notNull().references(() => zones.id),
+  vehicleType: varchar('vehicle_type', { length: 20 }).notNull().default('bike'),
+  vehicleNumber: varchar('vehicle_number', { length: 30 }),
+  licenseNumber: varchar('license_number', { length: 40 }),
+  status: approvalStatus('status').notNull().default('pending'),
+  online: boolean('online').notNull().default(false),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  locationAt: timestamp('location_at', { withTimezone: true }),
+  earnings: money('earnings'),
+  cashInHand: money('cash_in_hand'),
+  cashLimit: money('cash_limit'),
+  createdAt: createdAt(),
+});
+
+export type ParcelDetails = {
+  categoryId: number;
+  categoryName: string;
+  weightKg: number;
+  note?: string;
+  sender: { name: string; phone: string; line: string; lat: number; lng: number };
+  receiver: { name: string; phone: string; line: string; lat: number; lng: number };
+  payer: 'sender' | 'receiver';
+};
+
+export const orders = pgTable('orders', {
+  id: serial('id').primaryKey(),
+  code: varchar('code', { length: 20 }).notNull().unique(),
+  type: orderType('type').notNull(),
+  customerId: integer('customer_id').notNull().references(() => users.id),
+  storeId: integer('store_id').references(() => stores.id),
+  moduleId: integer('module_id').notNull().references(() => modules.id),
+  zoneId: integer('zone_id').notNull().references(() => zones.id),
+  riderId: integer('rider_id').references(() => riders.id),
+  status: orderStatus('status').notNull(),
+  paymentMethod: paymentMethod('payment_method').notNull(),
+  paymentStatus: paymentStatus('payment_status').notNull().default('unpaid'),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  subtotal: money('subtotal'),
+  packagingFee: money('packaging_fee'),
+  deliveryFee: money('delivery_fee'),
+  discount: money('discount'),
+  vat: money('vat'),
+  tip: money('tip'),
+  total: money('total'),
+  commission: money('commission'),
+  distanceKm: doublePrecision('distance_km').notNull().default(0),
+  couponCode: varchar('coupon_code', { length: 40 }),
+  dropLine: text('drop_line').notNull(),
+  dropLat: doublePrecision('drop_lat').notNull(),
+  dropLng: doublePrecision('drop_lng').notNull(),
+  pickupLat: doublePrecision('pickup_lat').notNull(),
+  pickupLng: doublePrecision('pickup_lng').notNull(),
+  note: text('note'),
+  parcel: jsonb('parcel').$type<ParcelDetails>(),
+  pickupOtp: varchar('pickup_otp', { length: 6 }),
+  deliveryOtp: varchar('delivery_otp', { length: 6 }).notNull(),
+  cancelReason: text('cancel_reason'),
+  settled: boolean('settled').notNull().default(false),
+  rated: boolean('rated').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('orders_customer_idx').on(t.customerId),
+  index('orders_store_idx').on(t.storeId),
+  index('orders_rider_idx').on(t.riderId),
+  index('orders_status_idx').on(t.status),
+]);
+
+export const orderItems = pgTable('order_items', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  itemId: integer('item_id').notNull().references(() => items.id),
+  name: text('name').notNull(),
+  variation: text('variation'),
+  addons: jsonb('addons').$type<ItemAddon[]>().notNull().default([]),
+  unitPrice: money('unit_price'),
+  quantity: integer('quantity').notNull(),
+  lineTotal: money('line_total'),
+});
+
+export const orderStatusLogs = pgTable('order_status_logs', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  status: orderStatus('status').notNull(),
+  actorId: integer('actor_id'),
+  note: text('note'),
+  createdAt: createdAt(),
+});
+
+export const payments = pgTable('payments', {
+  id: serial('id').primaryKey(),
+  uuid: varchar('uuid', { length: 64 }).notNull().unique(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  orderId: integer('order_id').references(() => orders.id),
+  purpose: varchar('purpose', { length: 20 }).notNull(), // order | wallet_topup
+  gateway: paymentMethod('gateway').notNull(),
+  amount: money('amount'),
+  status: paymentStatus('status').notNull().default('unpaid'),
+  gatewayRef: text('gateway_ref'),
+  raw: jsonb('raw'),
+  createdAt: createdAt(),
+});
+
+/**
+ * Append-only money ledger. Every movement writes one row per account touched.
+ * Account examples: wallet:12, store:4, rider:7, rider_cash:7, platform, gateway:esewa.
+ */
+export const ledgerEntries = pgTable('ledger_entries', {
+  id: serial('id').primaryKey(),
+  txId: varchar('tx_id', { length: 64 }).notNull(),
+  account: varchar('account', { length: 60 }).notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(), // positive credit, negative debit
+  orderId: integer('order_id'),
+  memo: text('memo').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('ledger_account_idx').on(t.account), index('ledger_tx_idx').on(t.txId)]);
+
+export const coupons = pgTable('coupons', {
+  id: serial('id').primaryKey(),
+  code: varchar('code', { length: 40 }).notNull().unique(),
+  moduleId: integer('module_id').references(() => modules.id),
+  storeId: integer('store_id').references(() => stores.id),
+  type: varchar('type', { length: 10 }).notNull(), // percent | flat
+  value: integer('value').notNull(), // basis points for percent, paisa for flat
+  maxDiscount: bigint('max_discount', { mode: 'number' }),
+  minOrder: money('min_order'),
+  perUserLimit: integer('per_user_limit').notNull().default(1),
+  firstOrderOnly: boolean('first_order_only').notNull().default(false),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  active: boolean('active').notNull().default(true),
+});
+
+export const reviews = pgTable('reviews', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  userId: integer('user_id').notNull().references(() => users.id),
+  storeId: integer('store_id').references(() => stores.id),
+  riderId: integer('rider_id').references(() => riders.id),
+  storeRating: integer('store_rating'),
+  riderRating: integer('rider_rating'),
+  comment: text('comment'),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('review_order_uq').on(t.orderId)]);
+
+export const settings = pgTable('settings', {
+  key: varchar('key', { length: 80 }).primaryKey(),
+  value: jsonb('value').notNull(),
+});

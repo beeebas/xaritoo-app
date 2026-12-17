@@ -1,0 +1,30 @@
+# Runs the API and PostgreSQL on one VPS. In Coolify, deploy this as a Docker Compose resource.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: superapp
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: superapp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U superapp"]
+      interval: 10s
+      retries: 5
+
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: ./apps/api/.env
+    environment:
+      DATABASE_URL: postgres://superapp:${DB_PASSWORD}@db:5432/superapp
+    ports:
+      - "4000:4000"
+
+volumes:
+  pgdata:

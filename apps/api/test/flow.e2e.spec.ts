@@ -1,0 +1,322 @@
+/**
+ * End-to-end flows against a real PostgreSQL database.
+ * Payment gateways are mocked; everything else runs for real.
+ */
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { Pool } from 'pg';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/main';
+import { runMigrations } from '../src/db/migrate';
+import { seed } from '../src/db/seed';
+import { esewaSign, PaymentGateways } from '../src/payments/gateways';
+
+const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://superapp:superapp@localhost:5432/superapp_test';
+const KTM = { lat: 27.7172, lng: 85.324 }; // Kathmandu, inside the seeded zone
+const STORE_POS = { lat: 27.7105, lng: 85.3168 };
+const HOME = { line: 'Baluwatar, Kathmandu', lat: 27.7275, lng: 85.3305 };
+
+const gatewayMock = {
+  esewaForm: jest.fn((uuid: string, amount: number) => ({ formUrl: 'https://test', fields: { transaction_uuid: uuid, total_amount: amount / 100 } })),
+  decodeEsewa: jest.requireActual('../src/payments/gateways').PaymentGateways.prototype.decodeEsewa,
+  esewaStatus: jest.fn(async () => ({ status: 'COMPLETE', ref: 'ESEWA-REF-1' })),
+  khaltiInitiate: jest.fn(async () => ({ pidx: 'PIDX123', paymentUrl: 'https://test.khalti' })),
+  khaltiLookup: jest.fn(),
+};
+
+let app: INestApplication;
+let http: ReturnType<typeof request>;
+let pool: Pool;
+
+async function login(phone: string) {
+  await http.post('/v1/auth/otp/request').send({ phone }).expect(201);
+  const res = await http.post('/v1/auth/otp/verify').send({ phone, code: '123456' }).expect(201);
+  return res.body.accessToken as string;
+}
+const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+beforeAll(async () => {
+  process.env.OTP_FIXED_CODE = '123456';
+  process.env.ADMIN_PHONE = '+9779800000000';
+  process.env.RATE_LIMIT_PER_MIN = '10000';
+  const admin = new Pool({ connectionString: DB_URL.replace(/\/[^/]+$/, '/superapp') });
+  await admin.query('DROP DATABASE IF EXISTS superapp_test WITH (FORCE)');
+  await admin.query('CREATE DATABASE superapp_test');
+  await admin.end();
+  process.env.DATABASE_URL = DB_URL;
+  await runMigrations(DB_URL);
+  await seed(DB_URL);
+  pool = new Pool({ connectionString: DB_URL });
+
+  const mod = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PaymentGateways)
+    .useValue(gatewayMock)
+    .compile();
+  app = configureApp(mod.createNestApplication());
+  await app.init();
+  http = request(app.getHttpServer());
+});
+
+afterAll(async () => {
+  await pool?.end();
+  await app?.close();
+});
+
+const sumLedger = async () => Number((await pool.query('SELECT COALESCE(SUM(amount),0) s FROM ledger_entries')).rows[0].s);
+
+describe('Phase 1 flows', () => {
+  let adminT: string, vendorT: string, customerT: string, riderT: string, rider2T: string;
+  let storeId: number, momoId: number, cokeId: number, riderId: number;
+
+  it('health and zone lookup', async () => {
+    await http.get('/health').expect(200);
+    const z = await http.get('/v1/zones/resolve').query(KTM).expect(200);
+    expect(z.body.zone.city).toBe('Kathmandu');
+    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toEqual(['food', 'grocery', 'ecommerce', 'parcel']);
+    const outside = await http.get('/v1/zones/resolve').query({ lat: 28.2, lng: 84.0 }).expect(200);
+    expect(outside.body.zone).toBeNull();
+    const butwal = await http.get('/v1/zones/resolve').query({ lat: 27.7, lng: 83.46 }).expect(200);
+    expect(butwal.body.zone.city).toBe('Butwal');
+  });
+
+  it('login rules', async () => {
+    await http.post('/v1/auth/otp/request').send({ phone: '12' }).expect(400);
+    await http.post('/v1/auth/otp/request').send({ phone: '9811111111' }).expect(201);
+    await http.post('/v1/auth/otp/verify').send({ phone: '9811111111', code: '000000' }).expect(401);
+    const ok = await http.post('/v1/auth/otp/verify').send({ phone: '9811111111', code: '123456' }).expect(201);
+    expect(ok.body.user.phone).toBe('+9779811111111');
+    const r = await http.post('/v1/auth/refresh').send({ refreshToken: ok.body.refreshToken }).expect(201);
+    expect(r.body.accessToken).toBeTruthy();
+    await http.post('/v1/auth/refresh').send({ refreshToken: ok.body.refreshToken }).expect(401); // rotated
+    await http.get('/v1/me').expect(401);
+  });
+
+  it('vendor applies, admin approves, vendor builds a menu', async () => {
+    adminT = await login('+9779800000000');
+    vendorT = await login('9822222222');
+    const s = await http.post('/v1/vendor/apply').set(as(vendorT))
+      .send({ module: 'food', name: 'Thamel Momo House', address: 'Thamel', ...STORE_POS }).expect(201);
+    storeId = s.body.id;
+    await http.post('/v1/vendor/items').set(as(vendorT)).send({ name: 'x', price: 100 }).expect(403); // not vendor yet
+    await http.patch(`/v1/admin/stores/${storeId}`).set(as(adminT)).send({ status: 'approved' }).expect(200);
+    vendorT = await login('9822222222'); // new token carries the vendor role
+    await http.patch('/v1/vendor/store').set(as(vendorT)).send({ packagingFee: 2000, minOrder: 20000 }).expect(200);
+    const cat = await http.post('/v1/vendor/categories').set(as(vendorT)).send({ name: 'Momo' }).expect(201);
+    const momo = await http.post('/v1/vendor/items').set(as(vendorT)).send({
+      name: 'Buff Momo', categoryId: cat.body.id, price: 18000,
+      variations: [{ name: 'Steam', price: 18000 }, { name: 'Jhol', price: 22000 }],
+      addons: [{ name: 'Extra achar', price: 3000 }],
+    }).expect(201);
+    momoId = momo.body.id;
+    const coke = await http.post('/v1/vendor/items').set(as(vendorT)).send({ name: 'Coke 500ml', price: 10000, stock: 3 }).expect(201);
+    cokeId = coke.body.id;
+  });
+
+  it('customer browses and gets a quote', async () => {
+    customerT = await login('9833333333');
+    const stores = await http.get('/v1/stores').query({ ...KTM, module: 'food' }).expect(200);
+    expect(stores.body[0].name).toBe('Thamel Momo House');
+    expect(stores.body[0].deliveryFee).toBeGreaterThan(0);
+    const detail = await http.get(`/v1/stores/${storeId}`).expect(200);
+    expect(detail.body.items).toHaveLength(2);
+    const search = await http.get('/v1/search').query({ ...KTM, q: 'momo' }).expect(200);
+    expect(search.body.items[0].name).toBe('Buff Momo');
+
+    await http.post('/v1/orders/quote').set(as(customerT))
+      .send({ storeId, items: [{ itemId: momoId, quantity: 1 }], drop: HOME }).expect(400); // needs a variation
+    await http.post('/v1/orders/quote').set(as(customerT))
+      .send({ storeId, items: [{ itemId: cokeId, quantity: 1 }], drop: HOME }).expect(400); // below min order
+    const q = await http.post('/v1/orders/quote').set(as(customerT)).send({
+      storeId, drop: HOME,
+      items: [{ itemId: momoId, quantity: 2, variation: 'Jhol', addons: ['Extra achar'] }, { itemId: cokeId, quantity: 2 }],
+    }).expect(201);
+    expect(q.body.subtotal).toBe(2 * 25000 + 2 * 10000);
+    expect(q.body.total).toBe(q.body.subtotal + 2000 + q.body.deliveryFee);
+    expect(q.body.commission).toBeUndefined();
+  });
+
+  it('COD food order: vendor accepts, rider delivers, money splits correctly', async () => {
+    rider2T = await login('9855555555');
+    riderT = await login('9844444444');
+    const r = await http.post('/v1/rider/apply').set(as(riderT))
+      .send({ vehicleType: 'bike', vehicleNumber: 'Ba 12 Pa 3456', licenseNumber: 'L-1', ...KTM }).expect(201);
+    riderId = r.body.id;
+    const r2 = await http.post('/v1/rider/apply').set(as(rider2T))
+      .send({ vehicleType: 'bike', vehicleNumber: 'Ba 1 Pa 1', licenseNumber: 'L-2', ...KTM }).expect(201);
+    await http.patch(`/v1/admin/riders/${riderId}`).set(as(adminT)).send({ status: 'approved' }).expect(200);
+    await http.patch(`/v1/admin/riders/${r2.body.id}`).set(as(adminT)).send({ status: 'approved' }).expect(200);
+    riderT = await login('9844444444');
+    rider2T = await login('9855555555');
+    for (const t of [riderT, rider2T]) {
+      await http.post('/v1/rider/online').set(as(t)).send({ online: true }).expect(201);
+      await http.post('/v1/rider/location').set(as(t)).send(STORE_POS).expect(201);
+    }
+
+    const placed = await http.post('/v1/orders').set(as(customerT)).send({
+      storeId, drop: HOME, paymentMethod: 'cod',
+      items: [{ itemId: momoId, quantity: 2, variation: 'Jhol', addons: ['Extra achar'] }, { itemId: cokeId, quantity: 2 }],
+    }).expect(201);
+    const order = placed.body;
+    expect(order.status).toBe('placed');
+
+    expect((await http.get('/v1/rider/offers').set(as(riderT)).expect(200)).body).toHaveLength(0);
+    await http.post(`/v1/rider/orders/${order.id}/accept`).set(as(riderT)).expect(400); // store has not accepted
+
+    // Customer B cannot see customer A's order
+    const otherT = await login('9866666666');
+    await http.get(`/v1/orders/${order.id}`).set(as(otherT)).expect(404);
+    await http.post(`/v1/vendor/orders/${order.id}/accept`).set(as(customerT)).expect(403);
+
+    await http.post(`/v1/vendor/orders/${order.id}/accept`).set(as(vendorT)).expect(201);
+    const offers = await http.get('/v1/rider/offers').set(as(riderT)).expect(200);
+    expect(offers.body.map((o: { orderId: number }) => o.orderId)).toContain(order.id);
+    expect(offers.body[0].cashToCollect).toBe(order.total);
+
+    await http.post(`/v1/rider/orders/${order.id}/accept`).set(as(riderT)).expect(201);
+    await http.post(`/v1/rider/orders/${order.id}/accept`).set(as(rider2T)).expect(400); // already taken
+    await http.post(`/v1/rider/orders/${order.id}/pickup`).set(as(riderT)).expect(400); // not ready
+    await http.post(`/v1/vendor/orders/${order.id}/preparing`).set(as(vendorT)).expect(201);
+    await http.post(`/v1/vendor/orders/${order.id}/ready`).set(as(vendorT)).expect(201);
+    await http.post(`/v1/rider/orders/${order.id}/pickup`).set(as(riderT)).expect(201);
+
+    const view = await http.get(`/v1/orders/${order.id}`).set(as(customerT)).expect(200);
+    expect(view.body.deliveryOtp).toHaveLength(4);
+    expect(view.body.rider.vehicleNumber).toBe('Ba 12 Pa 3456');
+    const riderView = await http.get(`/v1/orders/${order.id}`).set(as(riderT)).expect(200);
+    expect(riderView.body.deliveryOtp).toBeUndefined();
+
+    const wrong = view.body.deliveryOtp === '0000' ? '1111' : '0000';
+    await http.post(`/v1/rider/orders/${order.id}/deliver`).set(as(riderT)).send({ otp: wrong }).expect(400);
+    const done = await http.post(`/v1/rider/orders/${order.id}/deliver`).set(as(riderT)).send({ otp: view.body.deliveryOtp }).expect(201);
+    expect(done.body.status).toBe('delivered');
+
+    const store = (await pool.query('SELECT balance FROM stores WHERE id=$1', [storeId])).rows[0];
+    const rider = (await pool.query('SELECT earnings, cash_in_hand FROM riders WHERE id=$1', [riderId])).rows[0];
+    const commission = Math.round(order.subtotal * 0.18);
+    expect(Number(store.balance)).toBe(order.subtotal + order.packagingFee - commission);
+    expect(Number(rider.earnings)).toBe(Math.round(order.deliveryFee * 0.8));
+    expect(Number(rider.cash_in_hand)).toBe(order.total);
+    expect(await sumLedger()).toBe(0);
+    const cokeStock = (await pool.query('SELECT stock FROM items WHERE id=$1', [cokeId])).rows[0].stock;
+    expect(cokeStock).toBe(1);
+
+    await http.post(`/v1/orders/${order.id}/review`).set(as(customerT)).send({ storeRating: 5, riderRating: 4 }).expect(201);
+    await http.post(`/v1/orders/${order.id}/review`).set(as(customerT)).send({ storeRating: 5 }).expect(400);
+
+    await http.post(`/v1/admin/riders/${riderId}/cash-deposit`).set(as(adminT)).send({ amount: order.total }).expect(201);
+    const after = (await pool.query('SELECT cash_in_hand FROM riders WHERE id=$1', [riderId])).rows[0];
+    expect(Number(after.cash_in_hand)).toBe(0);
+    expect(await sumLedger()).toBe(0);
+  });
+
+  it('wallet top-up by eSewa, wallet order, cancel refunds to wallet, stock restored', async () => {
+    const init = await http.post('/v1/payments/init').set(as(customerT))
+      .send({ purpose: 'wallet_topup', gateway: 'esewa', amount: 100000 }).expect(201);
+    const uuid = init.body.uuid;
+    const cb = {
+      transaction_code: 'T1', status: 'COMPLETE', total_amount: '1000', transaction_uuid: uuid,
+      product_code: 'EPAYTEST', signed_field_names: 'transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names',
+    };
+    const msg = `transaction_code=T1,status=COMPLETE,total_amount=1000,transaction_uuid=${uuid},product_code=EPAYTEST,signed_field_names=${cb.signed_field_names}`;
+    const forged = Buffer.from(JSON.stringify({ ...cb, signature: 'bad' })).toString('base64');
+    await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data: forged }).expect(400);
+    const data = Buffer.from(JSON.stringify({ ...cb, signature: esewaSign(msg) })).toString('base64');
+    const v = await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data }).expect(201);
+    expect(v.body.status).toBe('paid');
+    await http.post('/v1/payments/esewa/verify').set(as(customerT)).send({ data }).expect(201); // idempotent
+    let wallet = await http.get('/v1/me/wallet').set(as(customerT)).expect(200);
+    expect(wallet.body.balance).toBe(100000);
+
+    const o = await http.post('/v1/orders').set(as(customerT)).send({
+      storeId, drop: HOME, paymentMethod: 'wallet', items: [{ itemId: momoId, quantity: 1, variation: 'Steam' }, { itemId: cokeId, quantity: 1 }],
+    }).expect(201);
+    expect(o.body.paymentStatus).toBe('paid');
+    wallet = await http.get('/v1/me/wallet').set(as(customerT)).expect(200);
+    expect(wallet.body.balance).toBe(100000 - o.body.total);
+
+    await http.post('/v1/orders').set(as(customerT)).send({
+      storeId, drop: HOME, paymentMethod: 'cod', items: [{ itemId: momoId, quantity: 1, variation: 'Steam' }, { itemId: cokeId, quantity: 1 }],
+    }).expect(400); // coke sold out
+
+    const c = await http.post(`/v1/orders/${o.body.id}/cancel`).set(as(customerT)).send({ reason: 'Changed mind' }).expect(201);
+    expect(c.body.status).toBe('cancelled');
+    expect(c.body.paymentStatus).toBe('refunded');
+    wallet = await http.get('/v1/me/wallet').set(as(customerT)).expect(200);
+    expect(wallet.body.balance).toBe(100000);
+    expect((await pool.query('SELECT stock FROM items WHERE id=$1', [cokeId])).rows[0].stock).toBe(1);
+    expect(await sumLedger()).toBe(0);
+
+    const big = await http.post('/v1/orders').set(as(customerT)).send({
+      storeId, drop: HOME, paymentMethod: 'wallet', items: [{ itemId: momoId, quantity: 20, variation: 'Jhol' }],
+    });
+    expect(big.status).toBe(400); // not enough wallet balance
+  });
+
+  it('first-order coupon applies once', async () => {
+    await http.post('/v1/admin/coupons').set(as(adminT))
+      .send({ code: 'welcome', type: 'percent', value: 1000, maxDiscount: 10000, firstOrderOnly: true }).expect(201);
+    const newT = await login('9877777777');
+    const body = { storeId, drop: HOME, couponCode: 'WELCOME', items: [{ itemId: momoId, quantity: 2, variation: 'Jhol' }] };
+    const q = await http.post('/v1/orders/quote').set(as(newT)).send(body).expect(201);
+    expect(q.body.discount).toBe(4400); // 10% of 2 x NPR 220
+    await http.post('/v1/orders').set(as(newT)).send({ ...body, paymentMethod: 'cod' }).expect(201);
+    await http.post('/v1/orders/quote').set(as(newT)).send(body).expect(400);
+    await http.post('/v1/orders/quote').set(as(customerT)).send(body).expect(400); // not a first order
+  });
+
+  it('parcel paid by Khalti: pickup and delivery codes', async () => {
+    const cats = await http.get('/v1/parcel/categories').query(KTM).expect(200);
+    const small = cats.body.find((c: { name: string }) => c.name === 'Small box');
+    const body = {
+      categoryId: small.id, weightKg: 3, payer: 'sender',
+      sender: { name: 'Ram', phone: '9811111111', line: 'New Road', lat: 27.7042, lng: 85.3067 },
+      receiver: { name: 'Sita', phone: '9822222222', line: 'Jawalakhel', lat: 27.6727, lng: 85.3125 },
+    };
+    const q = await http.post('/v1/parcels/quote').set(as(customerT)).send(body).expect(201);
+    expect(q.body.total).toBeGreaterThan(8000);
+    await http.post('/v1/parcels').set(as(customerT)).send({ ...body, weightKg: 50, paymentMethod: 'cod' }).expect(400);
+
+    const p = await http.post('/v1/parcels').set(as(customerT)).send({ ...body, paymentMethod: 'khalti' }).expect(201);
+    expect(p.body.status).toBe('pending_payment');
+    expect((await http.get('/v1/rider/offers').set(as(riderT))).body.map((o: { orderId: number }) => o.orderId)).not.toContain(p.body.id);
+
+    const init = await http.post('/v1/payments/init').set(as(customerT)).send({ purpose: 'order', gateway: 'khalti', orderId: p.body.id }).expect(201);
+    expect(init.body.paymentUrl).toBe('https://test.khalti');
+    gatewayMock.khaltiLookup.mockResolvedValueOnce({ status: 'Pending', totalAmount: p.body.total });
+    await http.post('/v1/payments/khalti/verify').set(as(customerT)).send({ pidx: 'PIDX123' }).expect(400);
+    gatewayMock.khaltiLookup.mockResolvedValueOnce({ status: 'Completed', totalAmount: p.body.total, ref: 'K-1' });
+    const v = await http.post('/v1/payments/khalti/verify').set(as(customerT)).send({ pidx: 'PIDX123' }).expect(201);
+    expect(v.body.status).toBe('paid');
+
+    const offers = await http.get('/v1/rider/offers').set(as(riderT)).expect(200);
+    expect(offers.body.map((o: { orderId: number }) => o.orderId)).toContain(p.body.id);
+    await http.post(`/v1/rider/orders/${p.body.id}/accept`).set(as(riderT)).expect(201);
+    const view = (await http.get(`/v1/orders/${p.body.id}`).set(as(customerT))).body;
+    await http.post(`/v1/rider/orders/${p.body.id}/pickup`).set(as(riderT)).send({ otp: '9999x' }).expect(400);
+    await http.post(`/v1/rider/orders/${p.body.id}/pickup`).set(as(riderT)).send({ otp: view.pickupOtp }).expect(201);
+    const d = await http.post(`/v1/rider/orders/${p.body.id}/deliver`).set(as(riderT)).send({ otp: view.deliveryOtp }).expect(201);
+    expect(d.body.status).toBe('delivered');
+    expect(await sumLedger()).toBe(0);
+  });
+
+  it('store that never responds gets auto-rejected', async () => {
+    const o = await http.post('/v1/orders').set(as(customerT)).send({
+      storeId, drop: HOME, paymentMethod: 'cod', items: [{ itemId: momoId, quantity: 2, variation: 'Steam' }],
+    }).expect(201);
+    await pool.query("UPDATE orders SET created_at = now() - interval '20 minutes' WHERE id=$1", [o.body.id]);
+    const { OrdersService } = await import('../src/orders/orders.service');
+    const n = await app.get(OrdersService).expireUnaccepted(8);
+    expect(n).toBeGreaterThanOrEqual(1);
+    const after = await http.get(`/v1/orders/${o.body.id}`).set(as(customerT)).expect(200);
+    expect(after.body.status).toBe('rejected');
+  });
+
+  it('admin dashboard and permissions', async () => {
+    const d = await http.get('/v1/admin/dashboard').set(as(adminT)).expect(200);
+    expect(d.body.deliveredToday).toBeGreaterThanOrEqual(2);
+    expect(d.body.platformIncome).toBeGreaterThan(0);
+    await http.get('/v1/admin/dashboard').set(as(customerT)).expect(403);
+    await http.get('/v1/rider/offers').set(as(customerT)).expect(403);
+  });
+});
