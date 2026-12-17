@@ -37,6 +37,8 @@ services:
       JWT_EXPIRES: ${JWT_EXPIRES:-1h}
       RUN_MIGRATIONS: "true"
       SEED_ON_START: "true"
+      # Sample stores so the site looks complete before real businesses join. Removing them in Admin > Settings is permanent.
+      SAMPLE_CATALOG: ${SAMPLE_CATALOG:-on}
       ADMIN_PHONE: ${ADMIN_PHONE:?Set ADMIN_PHONE, for example +9779800000000}
       SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
       SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-InfoSMS}

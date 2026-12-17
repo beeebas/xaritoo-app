@@ -2,10 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, eq, inArray } from 'drizzle-orm';
 import { pointInPolygon } from '../common/geo';
 import { DB, Database } from '../db/db.module';
-import { categories, items, modules, orders, stores, users, zones } from '../db/schema';
+import { categories, items, modules, orders, settings, stores, users, zones } from '../db/schema';
 import { DEMO_STORES } from './catalog';
 
 const DEMO_OWNER_PHONE = '+977-SAMPLE';
+const REMOVED_KEY = 'sample_catalog.removed';
 const rs = (rupees: number) => Math.round(rupees * 100);
 
 /** Loads and removes the sample catalog. Sample stores carry is_demo = true and refuse orders. */
@@ -22,7 +23,16 @@ export class DemoService {
     return { stores: Number(s.n), items: Number(i.n) };
   }
 
+  /** Loads the catalog at startup when SAMPLE_CATALOG=on, unless an admin has removed it before. */
+  async loadOnStartIfWanted() {
+    if (process.env.SAMPLE_CATALOG !== 'on') return null;
+    const [flag] = await this.db.select().from(settings).where(eq(settings.key, REMOVED_KEY));
+    if (flag?.value === true) return null;
+    return this.load();
+  }
+
   async load() {
+    await this.db.delete(settings).where(eq(settings.key, REMOVED_KEY));
     if ((await this.status()).stores > 0) return { ...(await this.status()), created: false };
     return this.db.transaction(async (tx) => {
       let [owner] = await tx.select().from(users).where(eq(users.phone, DEMO_OWNER_PHONE));
@@ -79,7 +89,10 @@ export class DemoService {
   async remove() {
     return this.db.transaction(async (tx) => {
       const demo = await tx.select({ id: stores.id }).from(stores).where(eq(stores.isDemo, true));
-      if (!demo.length) return { removed: 0, hidden: 0 };
+      if (!demo.length) {
+        await tx.insert(settings).values({ key: REMOVED_KEY, value: true }).onConflictDoUpdate({ target: settings.key, set: { value: true } });
+        return { removed: 0, hidden: 0 };
+      }
       const ids = demo.map((d) => d.id);
       const withOrders = new Set<number>(
         (await tx.selectDistinct({ id: orders.storeId }).from(orders).where(inArray(orders.storeId, ids))).map((r) => r.id).filter((x): x is number => x !== null),
@@ -93,6 +106,8 @@ export class DemoService {
       if (withOrders.size) {
         await tx.update(stores).set({ status: 'suspended' }).where(and(eq(stores.isDemo, true), inArray(stores.id, [...withOrders])));
       }
+      await tx.insert(settings).values({ key: REMOVED_KEY, value: true })
+        .onConflictDoUpdate({ target: settings.key, set: { value: true } });
       return { removed: deletable.length, hidden: withOrders.size };
     });
   }
