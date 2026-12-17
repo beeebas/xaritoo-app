@@ -25,7 +25,7 @@ const PROVINCES = [
 
 /** The rider travels from the store to your door; this is the page's one moving piece. */
 function RouteScene() {
-  const [motion, setMotion] = useState(false);
+  const [motion, setMotion] = useState<boolean | null>(null);
   useEffect(() => {
     setMotion(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }, []);
@@ -61,8 +61,8 @@ function RouteScene() {
           <circle r="22" fill="var(--marigold)" />
           <path d="M-9 1 0 -8 9 1M-6 -1v9h12v-9" fill="none" stroke="var(--ink)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
         </g>
-        {/* rider */}
-        <g transform={motion ? undefined : 'translate(268 162)'}>
+        {/* rider, drawn once we know whether motion is allowed */}
+        {motion !== null && <g transform={motion ? undefined : 'translate(268 162)'}>
           {motion && (
             <animateMotion dur="7s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.85;1" calcMode="linear">
               <mpath href="#xr-route" />
@@ -71,7 +71,7 @@ function RouteScene() {
           <circle r="15" fill="#fff" />
           <circle r="15" fill="none" stroke="var(--brand)" strokeWidth="3" />
           <path d="M-7 4a3 3 0 1 0 0 .1M7 4a3 3 0 1 0 0 .1M-7 4 -2 -3h4l5 7M2 -3l-1-4h-3" fill="none" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </g>
+        </g>}
       </svg>
 
       {/* order ticket */}
