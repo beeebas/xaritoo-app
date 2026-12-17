@@ -1,11 +1,12 @@
-# Runs the API and PostgreSQL on one VPS. In Coolify, deploy this as a Docker Compose resource.
+# Runs the API and PostgreSQL on one VPS.
+# In Coolify: New resource > Docker Compose > this repo. Fill the variables in Coolify's Environment Variables tab.
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: superapp
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       POSTGRES_DB: superapp
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -20,11 +21,32 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    env_file: ./apps/api/.env
+    expose:
+      - "4000"
     environment:
+      NODE_ENV: production
+      PORT: "4000"
       DATABASE_URL: postgres://superapp:${DB_PASSWORD}@db:5432/superapp
-    ports:
-      - "4000:4000"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to 64 random characters}
+      JWT_EXPIRES: ${JWT_EXPIRES:-1h}
+      RUN_MIGRATIONS: "true"
+      SEED_ON_START: "true"
+      ADMIN_PHONE: ${ADMIN_PHONE:?Set ADMIN_PHONE, for example +9779800000000}
+      SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
+      SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-InfoSMS}
+      OTP_DEV_ECHO: ${OTP_DEV_ECHO:-false}
+      OTP_RATE_PER_MIN: ${OTP_RATE_PER_MIN:-3}
+      ESEWA_PRODUCT_CODE: ${ESEWA_PRODUCT_CODE:-EPAYTEST}
+      ESEWA_SECRET: ${ESEWA_SECRET:-8gBm/:&EnhH.1/q}
+      ESEWA_FORM_URL: ${ESEWA_FORM_URL:-https://rc-epay.esewa.com.np/api/epay/main/v2/form}
+      ESEWA_STATUS_URL: ${ESEWA_STATUS_URL:-https://rc.esewa.com.np/api/epay/transaction/status/}
+      KHALTI_SECRET_KEY: ${KHALTI_SECRET_KEY:-}
+      KHALTI_BASE_URL: ${KHALTI_BASE_URL:-https://dev.khalti.com/api/v2}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      ENABLE_JOBS: "true"
+      STORE_ACCEPT_TIMEOUT_MIN: ${STORE_ACCEPT_TIMEOUT_MIN:-8}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-120}
 
 volumes:
   pgdata:

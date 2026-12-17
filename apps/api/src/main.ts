@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { runMigrations } from './db/migrate';
+import { seed } from './db/seed';
 
 export function configureApp(app: INestApplication) {
   app.setGlobalPrefix('v1', { exclude: ['health'] });
@@ -18,6 +19,8 @@ async function bootstrap() {
     throw new Error('Set JWT_SECRET to at least 32 random characters in production');
   }
   if (process.env.RUN_MIGRATIONS !== 'false') await runMigrations();
+  // Base data (Nepal, modules, launch zones, admin). Safe to repeat on every start.
+  if (process.env.SEED_ON_START === 'true') await seed();
   const app = configureApp(await NestFactory.create(AppModule));
   const doc = SwaggerModule.createDocument(
     app,

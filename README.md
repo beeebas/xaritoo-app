@@ -44,9 +44,7 @@ cd apps/api
 cp .env.example .env          # set DATABASE_URL and JWT_SECRET
 npm install
 npm run build
-npm run db:migrate
-ADMIN_PHONE=+9779800000000 npm run db:seed
-OTP_DEV_ECHO=true npm start   # http://localhost:4000/docs
+SEED_ON_START=true ADMIN_PHONE=+9779800000000 OTP_DEV_ECHO=true npm start   # http://localhost:4000/docs
 ```
 
 Tests (needs a local PostgreSQL user `superapp` with CREATEDB):
@@ -57,12 +55,22 @@ npm test
 
 ## Deploy on your VPS with Coolify
 
-1. In Coolify, add this GitHub repo as a **Docker Compose** resource using `docker-compose.yml`.
-2. Set `DB_PASSWORD`, then add the API variables from `apps/api/.env.example`. Set `JWT_SECRET` to the output of `openssl rand -hex 32`.
-3. Point `api.yourdomain.com` at the `api` service on port 4000 and turn on HTTPS.
-4. Deploy. Migrations run on start.
-5. Open a terminal on the api container and run `ADMIN_PHONE=+977XXXXXXXXXX node dist/db/seed.js` once.
-6. Before going live, swap the eSewa and Khalti test keys for your live merchant keys and set `SPARROW_SMS_TOKEN`.
+1. In Coolify, open your project, click **New Resource**, then **Docker Compose** (from a private GitHub repo through your GitHub App, or a deploy key).
+2. Pick repo `beeebas/xaritoo-app`, branch `main`, compose file `/docker-compose.yml`.
+3. In **Environment Variables** add at least these three:
+
+| Variable | Value |
+| --- | --- |
+| `DB_PASSWORD` | a long random password |
+| `JWT_SECRET` | output of `openssl rand -hex 32` |
+| `ADMIN_PHONE` | your phone, for example `+9779812345678` |
+
+   While testing, also add `OTP_DEV_ECHO=true` so login codes come back in the API response without SMS. Remove it before going live.
+4. On the **api** service, set the domain, for example `https://api.yourdomain.com:4000` (Coolify routes it to port 4000 and issues HTTPS).
+5. Point that domain's DNS A record at your VPS IP, then click **Deploy**.
+6. Check `https://api.yourdomain.com/health` and the API docs at `https://api.yourdomain.com/docs`. Tables, Nepal launch zones and your admin account are created automatically on first start.
+7. Before going live: add `SPARROW_SMS_TOKEN`, your live eSewa values (`ESEWA_PRODUCT_CODE`, `ESEWA_SECRET`, live `ESEWA_FORM_URL` and `ESEWA_STATUS_URL`), `KHALTI_SECRET_KEY` with `KHALTI_BASE_URL=https://khalti.com/api/v2`, `PUBLIC_WEB_URL` and `CORS_ORIGINS`.
+8. Turn on Coolify's scheduled database backups for the `db` service.
 
 ## Money rules
 
