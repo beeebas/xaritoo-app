@@ -23,8 +23,12 @@ services:
         condition: service_healthy
     expose:
       - "4000"
+    volumes:
+      - uploads:/app/uploads
     environment:
       NODE_ENV: production
+      UPLOAD_DIR: /app/uploads
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-}
       PORT: "4000"
       DATABASE_URL: postgres://superapp:${DB_PASSWORD}@db:5432/superapp
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to 64 random characters}
@@ -48,5 +52,16 @@ services:
       STORE_ACCEPT_TIMEOUT_MIN: ${STORE_ACCEPT_TIMEOUT_MIN:-8}
       RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-120}
 
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - "3000"
+    environment:
+      API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL, for example https://api.core.xaritoo.com}
+
 volumes:
   pgdata:
+  uploads:

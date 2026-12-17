@@ -1,0 +1,56 @@
+{
+  "app/(shop)/checkout/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/(shop)/orders/[id]/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/(shop)/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/(shop)/parcel/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/(shop)/vendor/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/admin/stores/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/admin/zones/[id]/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "app/admin/zones/page.tsx -> @/components/MapView": {
+    "id": 6947,
+    "files": [
+      "static/chunks/947.8619a4cdfa619d0d.js"
+    ]
+  },
+  "components/MapView.tsx -> leaflet": {
+    "id": 5027,
+    "files": [
+      "static/chunks/d0deef33.cac6acee3fffe7af.js"
+    ]
+  }
+}

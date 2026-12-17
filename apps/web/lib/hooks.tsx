@@ -1,0 +1,96 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api, getTokens } from './api';
+
+export type Me = { id: number; phone: string; name: string | null; role: 'customer' | 'vendor' | 'rider' | 'admin'; walletBalance: number; loyaltyPoints: number };
+
+/** Logged-in user, or null. Re-reads when tokens change. */
+export function useMe() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    if (!getTokens()) {
+      setMe(null);
+      setLoading(false);
+      return;
+    }
+    try {
+      setMe(await api<Me>('/me'));
+    } catch {
+      setMe(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+    window.addEventListener('auth-changed', load);
+    return () => window.removeEventListener('auth-changed', load);
+  }, [load]);
+  return { me, loading, reload: load };
+}
+
+/** Loads data from the API with loading and error state. */
+export function useApi<T>(path: string | null, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!!path);
+  const load = useCallback(async () => {
+    if (!path) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await api<T>(path));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, ...deps]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  return { data, error, loading, reload: load, setData };
+}
+
+export type Loc = { lat: number; lng: number; line: string };
+const LOC_KEY = 'sa_location';
+
+export function getLocation(): Loc | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return JSON.parse(localStorage.getItem(LOC_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function saveLocation(l: Loc) {
+  localStorage.setItem(LOC_KEY, JSON.stringify(l));
+  window.dispatchEvent(new Event('location-changed'));
+}
+export function useLocation() {
+  const [loc, setLoc] = useState<Loc | null>(null);
+  useEffect(() => {
+    setLoc(getLocation());
+    const h = () => setLoc(getLocation());
+    window.addEventListener('location-changed', h);
+    return () => window.removeEventListener('location-changed', h);
+  }, []);
+  return loc;
+}
+
+/** Main launch cities, so customers can pick one without GPS. */
+export const CITIES: Loc[] = [
+  { line: 'Kathmandu', lat: 27.7172, lng: 85.324 },
+  { line: 'Lalitpur', lat: 27.6644, lng: 85.3188 },
+  { line: 'Bhaktapur', lat: 27.671, lng: 85.4298 },
+  { line: 'Biratnagar', lat: 26.4525, lng: 87.2718 },
+  { line: 'Itahari', lat: 26.6646, lng: 87.2718 },
+  { line: 'Dharan', lat: 26.8125, lng: 87.2833 },
+  { line: 'Damak', lat: 26.6614, lng: 87.6996 },
+  { line: 'Birtamod', lat: 26.6439, lng: 87.9897 },
+  { line: 'Butwal', lat: 27.7006, lng: 83.4484 },
+  { line: 'Bhairahawa', lat: 27.5065, lng: 83.4517 },
+];

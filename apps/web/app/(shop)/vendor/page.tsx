@@ -1,0 +1,244 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { io } from 'socket.io-client';
+import { Empty, ErrorNote, Field, PageTitle, Saved, Spinner, Status, useAction } from '@/components/ui';
+import { api, apiBase, getTokens, setTokens, uploadImage } from '@/lib/api';
+import { useApi, useMe } from '@/lib/hooks';
+import { dateTime, money, toPaisa, toRupees } from '@/lib/format';
+import type { Item } from '@/lib/types';
+
+const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
+
+type Store = { id: number; name: string; status: string; isOpen: boolean; minOrder: number; prepMinutes: number; packagingFee: number; logoUrl: string | null; coverUrl: string | null; balance: number; selfDelivery: boolean };
+type Order = { id: number; code: string; status: string; total: number; subtotal: number; paymentMethod: string; paymentStatus: string; note: string | null; createdAt: string; riderId: number | null; items: { id: number; name: string; variation: string | null; quantity: number; addons: { name: string }[] }[] };
+type Cat = { id: number; name: string };
+
+function Apply({ onDone }: { onDone: () => void }) {
+  const [f, setF] = useState({ module: 'food', name: '', address: '', phone: '', panVat: '' });
+  const [pt, setPt] = useState<{ lat: number; lng: number } | null>(null);
+  const a = useAction();
+  return (
+    <div className="card grid gap-4 lg:grid-cols-2">
+      <div className="space-y-3">
+        <h2 className="text-lg font-bold">Open your store</h2>
+        <Field label="Type">
+          <select className="input" value={f.module} onChange={(e) => setF({ ...f, module: e.target.value })}>
+            <option value="food">Restaurant</option><option value="grocery">Grocery</option><option value="ecommerce">Shop</option>
+          </select>
+        </Field>
+        <Field label="Store name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Address"><input className="input" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
+        <Field label="Store phone"><input className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label="PAN or VAT number"><input className="input" value={f.panVat} onChange={(e) => setF({ ...f, panVat: e.target.value })} /></Field>
+        <button className="btn-primary" disabled={a.busy || !pt || !f.name} onClick={() => a.run(async () => { await api('/vendor/apply', { body: { ...f, ...pt } }); onDone(); })}>Send for approval</button>
+        <ErrorNote error={a.error} />
+      </div>
+      <div><MapView center={pt ?? { lat: 27.7172, lng: 85.324 }} zoom={12} pick={pt} onPick={setPt} height={340} /><p className="mt-1 text-xs text-stone-500">Click your store location.</p></div>
+    </div>
+  );
+}
+
+function Orders({ store }: { store: Store }) {
+  const orders = useApi<Order[]>('/vendor/orders?status=placed,accepted,preparing,ready,picked_up');
+  const a = useAction();
+  useEffect(() => {
+    const t = getTokens();
+    if (!t) return;
+    const s = io(apiBase(), { auth: { token: t.accessToken }, transports: ['websocket', 'polling'] });
+    s.on('connect', () => s.emit('store.watch', store.id));
+    s.on('order.updated', () => {
+      orders.reload();
+      try { new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play(); } catch { /* sound is optional */ }
+    });
+    const poll = setInterval(orders.reload, 20_000);
+    return () => { s.disconnect(); clearInterval(poll); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.id]);
+  const act = (o: Order, action: string) => a.run(async () => {
+    let body: Record<string, unknown> = {};
+    if (action === 'reject') body = { reason: prompt('Reason (customer sees this)') ?? 'Not available' };
+    if (action === 'deliver') body = { otp: prompt('Delivery code from customer') ?? '' };
+    await api(`/vendor/orders/${o.id}/${action}`, { body });
+    orders.reload();
+  });
+  if (!orders.data) return <Spinner />;
+  if (!orders.data.length) return <Empty>No active orders. New orders appear here instantly.</Empty>;
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <ErrorNote error={a.error} />
+      {orders.data.map((o) => (
+        <div key={o.id} className="card space-y-2">
+          <div className="flex justify-between"><b className="font-mono">{o.code}</b><Status value={o.status} /></div>
+          <div className="text-xs text-stone-500">{dateTime(o.createdAt)} · {o.paymentMethod} {o.paymentStatus}</div>
+          <ul className="text-sm">{o.items.map((i) => <li key={i.id}>{i.quantity} × {i.name}{i.variation ? ` (${i.variation})` : ''}{i.addons.length ? ` + ${i.addons.map((x) => x.name).join(', ')}` : ''}</li>)}</ul>
+          {o.note && <p className="rounded bg-amber-50 p-2 text-sm">Note: {o.note}</p>}
+          <div className="text-sm font-semibold">Items {money(o.subtotal)}</div>
+          <div className="flex flex-wrap gap-2">
+            {o.status === 'placed' && <><button className="btn-primary" onClick={() => act(o, 'accept')}>Accept</button><button className="btn-ghost" onClick={() => act(o, 'reject')}>Reject</button></>}
+            {o.status === 'accepted' && <button className="btn-primary" onClick={() => act(o, 'preparing')}>Start preparing</button>}
+            {['accepted', 'preparing'].includes(o.status) && <button className="btn-primary" onClick={() => act(o, 'ready')}>Ready for pickup</button>}
+            {store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <button className="btn-ghost" onClick={() => act(o, 'deliver')}>Delivered</button>}
+            {!store.selfDelivery && ['ready', 'preparing', 'accepted'].includes(o.status) && <span className="text-xs text-stone-500">{o.riderId ? 'Rider assigned' : 'Finding a rider…'}</span>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '' };
+/** "Half:150, Full:250" <-> [{name, price}] with prices in paisa. */
+const parseOpts = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [n, p] = x.split(':'); return { name: n.trim(), price: toPaisa(p) }; });
+const showOpts = (o: { name: string; price: number }[]) => o.map((x) => `${x.name}:${x.price / 100}`).join(', ');
+
+function Menu() {
+  const items = useApi<Item[]>('/vendor/items');
+  const cats = useApi<Cat[]>('/vendor/categories');
+  const [f, setF] = useState(blankItem);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [cat, setCat] = useState('');
+  const a = useAction();
+
+  const save = () => a.run(async () => {
+    const body = {
+      name: f.name, description: f.description || undefined, price: toPaisa(f.price),
+      discountPrice: f.discountPrice ? toPaisa(f.discountPrice) : null, categoryId: f.categoryId ? Number(f.categoryId) : undefined,
+      stock: f.stock === '' ? null : Number(f.stock), isVeg: f.isVeg === '' ? undefined : f.isVeg === 'veg',
+      variations: parseOpts(f.variations), addons: parseOpts(f.addons), imageUrl: f.imageUrl || undefined, available: true,
+    };
+    if (editing) await api(`/vendor/items/${editing}`, { method: 'PATCH', body });
+    else await api('/vendor/items', { body });
+    setF(blankItem);
+    setEditing(null);
+    items.reload();
+  });
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="card overflow-x-auto p-0">
+        <table className="tbl">
+          <thead><tr><th>Item</th><th>Price</th><th>Stock</th><th>On</th><th /></tr></thead>
+          <tbody>
+            {items.data?.map((i) => (
+              <tr key={i.id}>
+                <td><b>{i.name}</b><div className="text-xs text-stone-500">{cats.data?.find((c) => c.id === i.categoryId)?.name}{i.variations.length ? ` · ${showOpts(i.variations)}` : ''}</div></td>
+                <td>{money(i.discountPrice ?? i.price)}</td>
+                <td>{i.stock ?? '∞'}</td>
+                <td><input type="checkbox" checked={i.available} onChange={(e) => a.run(async () => { await api(`/vendor/items/${i.id}`, { method: 'PATCH', body: { available: e.target.checked } }); items.reload(); })} /></td>
+                <td><button className="text-sm underline" onClick={() => { setEditing(i.id); setF({
+                  name: i.name, description: i.description ?? '', price: toRupees(i.price), discountPrice: i.discountPrice != null ? toRupees(i.discountPrice) : '',
+                  categoryId: i.categoryId ? String(i.categoryId) : '', stock: i.stock == null ? '' : String(i.stock),
+                  isVeg: i.isVeg == null ? '' : i.isVeg ? 'veg' : 'nonveg', variations: showOpts(i.variations), addons: showOpts(i.addons), imageUrl: i.imageUrl ?? '',
+                }); }}>Edit</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!items.data?.length && <p className="p-6 text-center text-sm text-stone-500">Add your first item.</p>}
+      </div>
+      <div className="space-y-4">
+        <div className="card space-y-3">
+          <b>{editing ? 'Edit item' : 'Add item'}</b>
+          <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Price (Rs)"><input className="input" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+            <Field label="Offer price (Rs)"><input className="input" value={f.discountPrice} onChange={(e) => setF({ ...f, discountPrice: e.target.value })} /></Field>
+            <Field label="Category">
+              <select className="input" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>
+                <option value="">None</option>{cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Stock (blank = unlimited)"><input className="input" value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></Field>
+          </div>
+          <Field label="Veg / non-veg">
+            <select className="input" value={f.isVeg} onChange={(e) => setF({ ...f, isVeg: e.target.value })}><option value="">Not food</option><option value="veg">Veg</option><option value="nonveg">Non-veg</option></select>
+          </Field>
+          <Field label="Sizes or options" hint="Example: Half:150, Full:250 (replaces the price)"><input className="input" value={f.variations} onChange={(e) => setF({ ...f, variations: e.target.value })} /></Field>
+          <Field label="Add-ons" hint="Example: Extra cheese:50, Achar:20"><input className="input" value={f.addons} onChange={(e) => setF({ ...f, addons: e.target.value })} /></Field>
+          <Field label="Description"><input className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+          <Field label="Photo"><input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (file) await a.run(async () => setF({ ...f, imageUrl: await uploadImage(file) })); }} /></Field>
+          <div className="flex gap-2">
+            <button className="btn-primary" disabled={a.busy || !f.name || !f.price} onClick={save}>{editing ? 'Save' : 'Add item'}</button>
+            {editing && <button className="btn-ghost" onClick={() => { setEditing(null); setF(blankItem); }}>Cancel</button>}
+          </div>
+          <ErrorNote error={a.error} />
+        </div>
+        <div className="card space-y-2">
+          <b>Categories</b>
+          <div className="flex flex-wrap gap-1 text-sm">{cats.data?.map((c) => <span key={c.id} className="badge bg-stone-100">{c.name}</span>)}</div>
+          <div className="flex gap-2"><input className="input" placeholder="New category" value={cat} onChange={(e) => setCat(e.target.value)} />
+            <button className="btn-ghost" disabled={!cat} onClick={() => a.run(async () => { await api('/vendor/categories', { body: { name: cat } }); setCat(''); cats.reload(); })}>Add</button></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StoreSettings({ store, reload }: { store: Store; reload: () => void }) {
+  const [f, setF] = useState({ name: store.name, minOrder: toRupees(store.minOrder), prepMinutes: String(store.prepMinutes), packagingFee: toRupees(store.packagingFee), logoUrl: store.logoUrl ?? '', coverUrl: store.coverUrl ?? '' });
+  const a = useAction();
+  const img = (k: 'logoUrl' | 'coverUrl') => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) await a.run(async () => setF({ ...f, [k]: await uploadImage(file) }));
+  };
+  return (
+    <div className="card max-w-xl space-y-3">
+      <Field label="Store name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <div className="grid grid-cols-3 gap-2">
+        <Field label="Min order (Rs)"><input className="input" value={f.minOrder} onChange={(e) => setF({ ...f, minOrder: e.target.value })} /></Field>
+        <Field label="Prep minutes"><input className="input" value={f.prepMinutes} onChange={(e) => setF({ ...f, prepMinutes: e.target.value })} /></Field>
+        <Field label="Packaging fee (Rs)"><input className="input" value={f.packagingFee} onChange={(e) => setF({ ...f, packagingFee: e.target.value })} /></Field>
+      </div>
+      <Field label="Logo"><input type="file" accept="image/*" onChange={img('logoUrl')} /></Field>
+      <Field label="Cover photo"><input type="file" accept="image/*" onChange={img('coverUrl')} /></Field>
+      <button className="btn-primary" disabled={a.busy} onClick={() => a.run(async () => {
+        await api('/vendor/store', { method: 'PATCH', body: { name: f.name, minOrder: toPaisa(f.minOrder), prepMinutes: Number(f.prepMinutes), packagingFee: toPaisa(f.packagingFee), logoUrl: f.logoUrl || undefined, coverUrl: f.coverUrl || undefined } });
+        reload();
+      }, 'Saved')}>Save</button> <Saved text={a.done} />
+      <ErrorNote error={a.error} />
+    </div>
+  );
+}
+
+export default function VendorPage() {
+  const { me, loading, reload: reloadMe } = useMe();
+  const store = useApi<Store>(me ? '/vendor/store' : null, [me?.id]);
+  const [tab, setTab] = useState<'orders' | 'menu' | 'store'>('orders');
+  const a = useAction();
+
+  if (loading) return <Spinner />;
+  if (!me) return <div className="card mx-auto max-w-md space-y-3 text-center"><p>Log in with your store's mobile number.</p><Link className="btn-primary" href="/login?next=/vendor">Log in</Link></div>;
+  if (store.error) return <Apply onDone={store.reload} />;
+  if (!store.data) return <Spinner />;
+  const s = store.data;
+
+  if (s.status !== 'approved') {
+    return <Empty>Your store <b>{s.name}</b> is {s.status === 'pending' ? 'waiting for approval. We will call you soon.' : s.status}.</Empty>;
+  }
+  if (me.role !== 'vendor' && me.role !== 'admin') {
+    // Approved after this login: get a fresh token that carries the vendor role.
+    return <div className="card space-y-2"><p>Your store is approved.</p><button className="btn-primary" onClick={() => { setTokens(null); location.href = '/login?next=/vendor'; }}>Log in again to open it</button></div>;
+  }
+
+  return (
+    <>
+      <PageTitle right={
+        <div className="flex items-center gap-3">
+          <span className="text-sm">Balance {money(s.balance)}</span>
+          <button className={s.isOpen ? 'btn-primary' : 'btn-ghost'} disabled={a.busy} onClick={() => a.run(async () => { await api('/vendor/store', { method: 'PATCH', body: { isOpen: !s.isOpen } }); store.reload(); reloadMe(); })}>
+            {s.isOpen ? '🟢 Open' : '⚪ Closed'}
+          </button>
+        </div>
+      }>{s.name}</PageTitle>
+      <div className="mb-4 flex gap-2">
+        {(['orders', 'menu', 'store'] as const).map((t) => <button key={t} className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => setTab(t)}>{t === 'orders' ? 'Live orders' : t === 'menu' ? 'Menu' : 'Store settings'}</button>)}
+      </div>
+      {tab === 'orders' && <Orders store={s} />}
+      {tab === 'menu' && <Menu />}
+      {tab === 'store' && <StoreSettings store={s} reload={store.reload} />}
+    </>
+  );
+}
