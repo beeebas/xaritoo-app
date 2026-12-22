@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/swagger';
 import {
-  BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query,
+  BadRequestException, Body, Controller, Delete, ExecutionContext, Get, Inject, createParamDecorator, NotFoundException, Param, ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
@@ -9,8 +9,15 @@ import {
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { categories, items, modules, orderItems, orders, orderStatus, stores } from '../db/schema';
+import { categories, items, modules, orderItems, orders, orderStatus, stores, zones as zonesTable } from '../db/schema';
 import { ZonesService } from '../zones/zones.service';
+
+/** Which of the owner's stores a request is for: ?store= (an id or "all"), else the X-Store-Id header. */
+const StoreChoice = createParamDecorator((_: unknown, ctx: ExecutionContext): string | undefined => {
+  const req = ctx.switchToHttp().getRequest<{ query: Record<string, unknown>; headers: Record<string, unknown> }>();
+  const v = req.query?.store ?? req.headers?.['x-store-id'];
+  return typeof v === 'string' && v ? v : undefined;
+});
 import { OrdersService } from '../orders/orders.service';
 import { OtpDto, ReasonDto } from '../orders/orders.dto';
 
@@ -91,7 +98,7 @@ export class VendorController {
 
   /** Any logged-in user can apply to open a store. Admin approval turns them into a vendor. */
   @Post('apply')
-  async apply(@CurrentUser() u: AuthUser, @Body() dto: ApplyStoreDto) {
+  async apply(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Body() dto: ApplyStoreDto) {
     const [module] = await this.db.select().from(modules).where(eq(modules.slug, dto.module));
     if (!module || (module.kind !== 'goods' && module.kind !== 'booking')) throw new BadRequestException('Unknown store type');
     const zone = await this.zones.requireZone(dto.lat, dto.lng);
@@ -108,44 +115,51 @@ export class VendorController {
   }
 
   @Get('store')
-  async store(@CurrentUser() u: AuthUser) {
-    return this.myStore(u.id);
+  async store(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined) {
+    return this.myStore(u.id, sid);
+  }
+
+  /** Every store this owner runs, for the store switcher. */
+  @Get('stores')
+  async myStores(@CurrentUser() u: AuthUser) {
+    return this.db.select({ id: stores.id, name: stores.name, address: stores.address, status: stores.status, isOpen: stores.isOpen, city: zonesTable.city, moduleId: stores.moduleId, selfDelivery: stores.selfDelivery })
+      .from(stores).innerJoin(zonesTable, eq(zonesTable.id, stores.zoneId)).where(eq(stores.ownerId, u.id)).orderBy(zonesTable.city, stores.name);
   }
 
   @Roles('vendor')
   @Patch('store')
-  async updateStore(@CurrentUser() u: AuthUser, @Body() dto: UpdateStoreDto) {
-    const s = await this.myStore(u.id);
+  async updateStore(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Body() dto: UpdateStoreDto) {
+    const s = await this.myStore(u.id, sid);
     const [store] = await this.db.update(stores).set(dto).where(eq(stores.id, s.id)).returning();
     return store;
   }
 
   @Roles('vendor')
   @Get('categories')
-  async categories(@CurrentUser() u: AuthUser) {
-    const s = await this.myStore(u.id);
+  async categories(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined) {
+    const s = await this.myStore(u.id, sid);
     return this.db.select().from(categories).where(eq(categories.storeId, s.id));
   }
 
   @Roles('vendor')
   @Post('categories')
-  async addCategory(@CurrentUser() u: AuthUser, @Body() dto: CategoryDto) {
-    const s = await this.myStore(u.id);
+  async addCategory(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Body() dto: CategoryDto) {
+    const s = await this.myStore(u.id, sid);
     const [c] = await this.db.insert(categories).values({ ...dto, storeId: s.id }).returning();
     return c;
   }
 
   @Roles('vendor')
   @Get('items')
-  async items(@CurrentUser() u: AuthUser) {
-    const s = await this.myStore(u.id);
+  async items(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined) {
+    const s = await this.myStore(u.id, sid);
     return this.db.select().from(items).where(eq(items.storeId, s.id)).orderBy(desc(items.id));
   }
 
   @Roles('vendor')
   @Post('items')
-  async addItem(@CurrentUser() u: AuthUser, @Body() dto: ItemDto) {
-    const s = await this.myStore(u.id);
+  async addItem(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Body() dto: ItemDto) {
+    const s = await this.myStore(u.id, sid);
     await this.checkCategory(s.id, dto.categoryId);
     const [i] = await this.db.insert(items).values({ ...dto, storeId: s.id }).returning();
     return i;
@@ -153,8 +167,8 @@ export class VendorController {
 
   @Roles('vendor')
   @Patch('items/:id')
-  async updateItem(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateItemDto) {
-    const s = await this.myStore(u.id);
+  async updateItem(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateItemDto) {
+    const s = await this.myStore(u.id, sid);
     await this.checkCategory(s.id, dto.categoryId);
     const [i] = await this.db.update(items).set(dto).where(and(eq(items.id, id), eq(items.storeId, s.id))).returning();
     if (!i) throw new NotFoundException('Item not found');
@@ -163,17 +177,17 @@ export class VendorController {
 
   @Roles('vendor')
   @Delete('items/:id')
-  async hideItem(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) {
+  async hideItem(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Param('id', ParseIntPipe) id: number) {
     // Items are hidden, not deleted, so old orders keep their history.
-    const s = await this.myStore(u.id);
+    const s = await this.myStore(u.id, sid);
     await this.db.update(items).set({ available: false }).where(and(eq(items.id, id), eq(items.storeId, s.id)));
     return { ok: true };
   }
 
   @Roles('vendor')
   @Get('orders')
-  async orders_(@CurrentUser() u: AuthUser, @Query('status') status?: string) {
-    const s = await this.myStore(u.id);
+  async orders_(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined, @Query('status') status?: string) {
+    const ids = await this.scope(u.id, sid);
     const known = orderStatus.enumValues as readonly string[];
     const asked = status ? status.split(',').filter((x) => known.includes(x)) : undefined;
     if (asked && !asked.length) return [];
@@ -181,12 +195,13 @@ export class VendorController {
     const rows = await this.db
       .select()
       .from(orders)
-      .where(and(eq(orders.storeId, s.id), statuses ? inArray(orders.status, statuses) : undefined))
+      .where(and(inArray(orders.storeId, ids), statuses ? inArray(orders.status, statuses) : undefined))
       .orderBy(desc(orders.id))
       .limit(100);
-    const ids = rows.map((r) => r.id);
-    const lines = ids.length ? await this.db.select().from(orderItems).where(inArray(orderItems.orderId, ids)) : [];
-    return rows.map(({ deliveryOtp: _d, pickupOtp: _p, ...o }) => ({ ...o, items: lines.filter((l) => l.orderId === o.id) }));
+    const orderIds = rows.map((r) => r.id);
+    const lines = orderIds.length ? await this.db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)) : [];
+    const names = new Map((await this.db.select({ id: stores.id, name: stores.name, city: zonesTable.city, selfDelivery: stores.selfDelivery }).from(stores).innerJoin(zonesTable, eq(zonesTable.id, stores.zoneId)).where(inArray(stores.id, ids))).map((x) => [x.id, x]));
+    return rows.map(({ deliveryOtp: _d, pickupOtp: _p, ...o }) => ({ ...o, store: names.get(o.storeId!) ?? null, items: lines.filter((l) => l.orderId === o.id) }));
   }
 
   /**
@@ -195,8 +210,9 @@ export class VendorController {
    */
   @Roles('vendor')
   @Get('summary')
-  async summary(@CurrentUser() u: AuthUser) {
-    const s = await this.myStore(u.id);
+  async summary(@CurrentUser() u: AuthUser, @StoreChoice() sid: string | undefined) {
+    const ids = await this.scope(u.id, sid);
+    const balance = (await this.db.select({ b: sql<number>`coalesce(sum(${stores.balance}), 0)::bigint` }).from(stores).where(inArray(stores.id, ids)))[0].b;
     const NPT = 345 * 60_000;
     const now = Date.now();
     const dayStart = (offset: number) => {
@@ -206,7 +222,7 @@ export class VendorController {
     };
     const since = dayStart(6);
     const rows = await this.db.select({ status: orders.status, subtotal: orders.subtotal, createdAt: orders.createdAt })
-      .from(orders).where(and(eq(orders.storeId, s.id), gte(orders.createdAt, since)));
+      .from(orders).where(and(inArray(orders.storeId, ids), gte(orders.createdAt, since)));
     const today = dayStart(0).getTime();
     const todayRows = rows.filter((r) => r.createdAt.getTime() >= today);
     const sales = (list: typeof rows) => list.filter((r) => r.status === 'delivered').reduce((t, r) => t + r.subtotal, 0);
@@ -218,7 +234,7 @@ export class VendorController {
     });
     const top = await this.db.select({ name: orderItems.name, qty: sql<number>`sum(${orderItems.quantity})::int` })
       .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(eq(orders.storeId, s.id), eq(orders.status, 'delivered'), gte(orders.createdAt, since)))
+      .where(and(inArray(orders.storeId, ids), eq(orders.status, 'delivered'), gte(orders.createdAt, since)))
       .groupBy(orderItems.name).orderBy(desc(sql`sum(${orderItems.quantity})`)).limit(5);
     return {
       today: {
@@ -230,7 +246,7 @@ export class VendorController {
       week: { orders: rows.length, sales: sales(rows) },
       days,
       topItems: top,
-      balance: s.balance,
+      balance: Number(balance),
     };
   }
 
@@ -252,10 +268,24 @@ export class VendorController {
     return this.orders.vendorAction(u.id, id, action, dto.reason);
   }
 
-  private async myStore(userId: number) {
-    const [s] = await this.db.select().from(stores).where(eq(stores.ownerId, userId));
-    if (!s) throw new NotFoundException('You have no store yet');
+  /** The store the request is for: the one named in the X-Store-Id header, else the owner's first store. */
+  private async myStore(userId: number, sid?: string) {
+    const id = sid && /^\d+$/.test(sid) ? Number(sid) : null;
+    const [s] = await this.db.select().from(stores)
+      .where(id ? and(eq(stores.ownerId, userId), eq(stores.id, id)) : eq(stores.ownerId, userId))
+      .orderBy(stores.id).limit(1);
+    if (!s) throw new NotFoundException(id ? 'That store is not yours' : 'You have no store yet');
     return s;
+  }
+
+  /** Store ids a request covers: every store the owner has when the header says "all". */
+  private async scope(userId: number, sid?: string): Promise<number[]> {
+    if (sid === 'all') {
+      const mine = await this.db.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, userId));
+      if (!mine.length) throw new NotFoundException('You have no store yet');
+      return mine.map((m) => m.id);
+    }
+    return [(await this.myStore(userId, sid)).id];
   }
 
   private async checkCategory(storeId: number, categoryId?: number) {

@@ -70,6 +70,15 @@ export class RealtimeService {
     if (riderUserId) this.emit(`user:${riderUserId}`, 'order.updated', data);
   }
 
+  /** Signals a new chat message. The text is never sent here: order rooms are not access-checked, so clients fetch it over the API. */
+  orderMessage(order: { id: number; customerId: number; storeId: number | null }, msg: { id: number }, riderUserId?: number) {
+    const data = { orderId: order.id, messageId: msg.id };
+    this.emit(`order:${order.id}`, 'order.message', data);
+    this.emit(`user:${order.customerId}`, 'order.message', data);
+    if (order.storeId) this.emit(`store:${order.storeId}`, 'order.message', data);
+    if (riderUserId) this.emit(`user:${riderUserId}`, 'order.message', data);
+  }
+
   newOffer(zoneId: number, offer: unknown) {
     this.emit(`zone:${zoneId}:riders`, 'offer.new', offer);
   }

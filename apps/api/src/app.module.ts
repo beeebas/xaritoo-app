@@ -26,6 +26,7 @@ import { SettingsController } from './settings/settings.controller';
 import { UploadsController } from './uploads/uploads.controller';
 import { DemoController } from './demo/demo.controller';
 import { DemoService } from './demo/demo.service';
+import { LaunchService } from './launch/launch.service';
 import { AuditInterceptor } from './demo/audit';
 
 @Public()
@@ -81,7 +82,7 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways,
-    RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService,
+    RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService, LaunchService,
   ],
 })
 export class AppModule {}

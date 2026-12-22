@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsDate, IsIn, IsInt, Matches, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength,
+  ArrayMaxSize, IsArray, IsDate, IsIn, IsInt, Matches, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength, MinLength,
   Min, ValidateNested,
 } from 'class-validator';
 
@@ -70,6 +70,10 @@ export class ReviewInput {
   @IsOptional() @IsInt() @Min(1) @Max(5) storeRating?: number;
   @IsOptional() @IsInt() @Min(1) @Max(5) riderRating?: number;
   @IsOptional() @IsString() @MaxLength(500) comment?: string;
+}
+
+export class MessageDto {
+  @IsString() @MinLength(1) @MaxLength(1000) body: string;
 }
 
 export class ReasonDto {

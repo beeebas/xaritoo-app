@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../common/auth';
-import { GoodsOrderInput, GoodsQuoteInput, ParcelOrderInput, ParcelQuoteInput, ReasonDto, ReviewInput } from './orders.dto';
+import { GoodsOrderInput, GoodsQuoteInput, ParcelOrderInput, ParcelQuoteInput, MessageDto, ReasonDto, ReviewInput } from './orders.dto';
 import { OrdersService } from './orders.service';
 
 @Controller()
@@ -48,6 +48,16 @@ export class OrdersController {
   @Get('orders/:id')
   detail(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.orders.detail(u, id);
+  }
+
+  @Get('orders/:id/messages')
+  messages(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.orders.messages(u, id);
+  }
+
+  @Post('orders/:id/messages')
+  sendMessage(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: MessageDto) {
+    return this.orders.sendMessage(u, id, dto.body);
   }
 
   @Post('orders/:id/cancel')

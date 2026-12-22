@@ -11,6 +11,7 @@ import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 import OrderAgain from '@/components/OrderAgain';
 import Cover from '@/components/Cover';
+import OrderChat from '@/components/OrderChat';
 import { IconBox } from '@/components/icons';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
@@ -148,6 +149,11 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             </div>
           )}
         </div>
+        {data.type === 'goods' && (
+          <OrderChat orderId={data.id} title={`Chat with ${data.store?.name ?? 'the store'}`}
+            hint={data.scheduledFor ? 'Share the address details, what needs doing, or agree the price here.' : 'Ask about your order or share delivery details.'}
+            closed={!active && Date.now() - new Date(data.timeline[data.timeline.length - 1]?.createdAt ?? Date.now()).getTime() > 3 * 24 * 3600_000} />
+        )}
         <MapView
           center={riderPos ?? { lat: data.dropLat, lng: data.dropLng }}
           zoom={14}

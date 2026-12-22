@@ -12,6 +12,7 @@ import { runMigrations } from '../src/db/migrate';
 import { seed } from '../src/db/seed';
 import { esewaSign, PaymentGateways } from '../src/payments/gateways';
 import { OAuth2Client } from 'google-auth-library';
+import { LaunchService } from '../src/launch/launch.service';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://superapp:superapp@localhost:5432/superapp_test';
 const KTM = { lat: 27.7172, lng: 85.324 }; // Kathmandu, inside the seeded zone
@@ -683,5 +684,54 @@ describe('Phase 1 flows', () => {
     delete process.env.GOOGLE_CLIENT_ID;
     await http.post('/v1/auth/google').send({ credential: 'x' }).expect(503);
     spy.mockRestore();
+  });
+
+  it('customer and store chat on an order; others cannot read it', async () => {
+    const placed = await http.post('/v1/orders').set(as(customerT)).send({ storeId, drop: HOME, paymentMethod: 'cod', items: [{ itemId: momoId, quantity: 2, variation: 'Jhol' }] });
+    if (placed.status !== 201) throw new Error(JSON.stringify(placed.body));
+    const id = placed.body.id;
+    await http.post(`/v1/orders/${id}/messages`).set(as(customerT)).send({ body: '   ' }).expect(400);
+    await http.post(`/v1/orders/${id}/messages`).set(as(customerT)).send({ body: 'Please ring the bell twice' }).expect(201);
+    await http.post(`/v1/orders/${id}/messages`).set(as(vendorT)).send({ body: 'Sure, on its way soon' }).expect(201);
+    const forStore = await http.get(`/v1/orders/${id}/messages`).set(as(vendorT)).expect(200);
+    expect(forStore.body.map((m: { body: string; senderRole: string; mine: boolean }) => [m.senderRole, m.mine])).toEqual([['customer', false], ['store', true]]);
+    const stranger = await login('9866666667');
+    await http.get(`/v1/orders/${id}/messages`).set(as(stranger)).expect(404);
+    await http.post(`/v1/orders/${id}/messages`).set(as(stranger)).send({ body: 'hi' }).expect(404);
+    const list = await http.get('/v1/orders').set(as(customerT)).expect(200);
+    const row = list.body.find((o: { id: number }) => o.id === id);
+    expect(row.store.name).toBeTruthy();
+    expect(row.summary).toMatch(/^2 × /);
+    expect(row.deliveryOtp).toBeUndefined();
+  });
+
+  it('launch stores wait for the owner account, then go live once, and sample stores retire', async () => {
+    const launch = app.get(LaunchService);
+    expect((await launch.ensure()).status).toBe('waiting');
+    await http.post('/v1/auth/register').send({ name: 'Tophimal Nepal', email: 'TophimalNP@gmail.com', password: 'goodpass1' }).expect(201);
+    const made = await launch.ensure();
+    const zones = Number((await pool.query('SELECT count(*) n FROM zones WHERE active')).rows[0].n);
+    expect(made).toEqual({ status: 'created', stores: zones * 2 });
+    expect((await launch.ensure()).status).toBe('done');
+    const owner = (await pool.query("SELECT role FROM users WHERE email = 'tophimalnp@gmail.com'")).rows[0];
+    expect(owner.role).toBe('vendor');
+    const found = await http.get('/v1/search').query({ ...KTM, q: 'Fairy Skin' }).expect(200);
+    expect(found.body.items[0]).toMatchObject({ price: 155000, storeName: 'Tophimal Nepal' });
+    const plumber = await http.get('/v1/search').query({ ...KTM, q: 'Plumber visit' }).expect(200);
+    expect(plumber.body.items.some((i: { price: number; storeName: string }) => i.price === 0 && i.storeName === 'Xaritoo Home Services')).toBe(true);
+    const ownerT = (await http.post('/v1/auth/login').send({ email: 'tophimalnp@gmail.com', password: 'goodpass1' }).expect(201)).body.accessToken;
+    const mine = (await http.get('/v1/vendor/stores').set(as(ownerT)).expect(200)).body;
+    expect(mine).toHaveLength(zones * 2);
+    const ktmServices = (await http.get('/v1/stores').query({ ...KTM, module: 'services' }).expect(200)).body.find((x: { name: string }) => x.name === 'Xaritoo Home Services');
+    const menu = (await http.get(`/v1/vendor/items`).set(as(ownerT)).set('X-Store-Id', String(ktmServices.id)).expect(200)).body;
+    expect(menu.map((i: { name: string }) => i.name)).toContain('Maid for a full day: Ful Maya');
+    await http.get('/v1/vendor/items').set(as(ownerT)).set('X-Store-Id', String(storeId)).expect(404); // someone else's store
+    const all = await http.get('/v1/vendor/orders').set(as(ownerT)).set('X-Store-Id', 'all').expect(200);
+    expect(Array.isArray(all.body)).toBe(true);
+    const sum = await http.get('/v1/vendor/summary').set(as(ownerT)).set('X-Store-Id', 'all').expect(200);
+    expect(sum.body.balance).toBe(0);
+    await launch.retireSamples();
+    expect(Number((await pool.query("SELECT count(*) n FROM stores WHERE is_demo AND status = 'approved'")).rows[0].n)).toBe(0);
+    expect(await launch.retireSamples()).toBeNull();
   });
 });

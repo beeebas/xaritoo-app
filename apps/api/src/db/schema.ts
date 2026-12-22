@@ -312,6 +312,16 @@ export const orderItems = pgTable('order_items', {
   lineTotal: money('line_total'),
 });
 
+/** Chat on an order between the customer, the store and the rider. */
+export const orderMessages = pgTable('order_messages', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  senderId: integer('sender_id').notNull().references(() => users.id),
+  senderRole: text('sender_role').notNull(),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+});
+
 export const orderStatusLogs = pgTable('order_status_logs', {
   id: serial('id').primaryKey(),
   orderId: integer('order_id').notNull().references(() => orders.id),

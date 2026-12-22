@@ -5,7 +5,7 @@ import { and, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { DB, Database, Tx } from '../db/db.module';
 import {
   countries, coupons, items, modules, orderItems, orders, orderStatusLogs, parcelCategories,
-  ParcelDetails, reviews, itemReviews, riders, stores, users, zones as zonesTable,
+  ParcelDetails, reviews, itemReviews, riders, stores, users, zones as zonesTable, orderMessages,
 } from '../db/schema';
 import { bp, orderCode, randomDigits } from '../common/money';
 import { roadKm } from '../common/geo';
@@ -592,6 +592,45 @@ export class OrdersService {
       ...(isCustomer ? { deliveryOtp, pickupOtp } : {}),
       items: lines, timeline, rider, store: store ?? null,
     };
+  }
+
+  /** Who the user is on this order, or null if they cannot see it. */
+  private async roleOn(user: { id: number; role: string }, order: Order): Promise<'customer' | 'store' | 'rider' | 'admin' | null> {
+    if (order.customerId === user.id) return 'customer';
+    if (order.storeId) {
+      const [s] = await this.db.select({ ownerId: stores.ownerId }).from(stores).where(eq(stores.id, order.storeId));
+      if (s?.ownerId === user.id) return 'store';
+    }
+    if (order.riderId) {
+      const [r] = await this.db.select({ userId: riders.userId }).from(riders).where(eq(riders.id, order.riderId));
+      if (r?.userId === user.id) return 'rider';
+    }
+    return user.role === 'admin' ? 'admin' : null;
+  }
+
+  async messages(user: { id: number; role: string }, orderId: number) {
+    const [order] = await this.db.select().from(orders).where(eq(orders.id, orderId));
+    if (!order || !(await this.roleOn(user, order))) throw new NotFoundException('Order not found');
+    const rows = await this.db.select({ id: orderMessages.id, senderRole: orderMessages.senderRole, senderId: orderMessages.senderId, body: orderMessages.body, createdAt: orderMessages.createdAt, name: users.name })
+      .from(orderMessages).innerJoin(users, eq(users.id, orderMessages.senderId))
+      .where(eq(orderMessages.orderId, orderId)).orderBy(orderMessages.id).limit(500);
+    return rows.map(({ senderId, name, ...m }) => ({ ...m, mine: senderId === user.id, name: m.senderRole === 'customer' ? (name ?? 'Customer').split(' ')[0] : null }));
+  }
+
+  async sendMessage(user: { id: number; role: string }, orderId: number, body: string) {
+    const text = body.trim();
+    if (!text) throw new BadRequestException('Write a message first');
+    const [order] = await this.db.select().from(orders).where(eq(orders.id, orderId));
+    const role = order ? await this.roleOn(user, order) : null;
+    if (!order || !role) throw new NotFoundException('Order not found');
+    const ended = ['delivered', 'cancelled', 'rejected'].includes(order.status);
+    const age = Date.now() - new Date(order.updatedAt ?? order.createdAt).getTime();
+    if (ended && age > 3 * 24 * 3600_000) throw new BadRequestException('This chat closed three days after the order ended');
+    const [msg] = await this.db.insert(orderMessages).values({ orderId, senderId: user.id, senderRole: role, body: text }).returning();
+    let riderUserId: number | undefined;
+    if (order.riderId) [{ userId: riderUserId }] = await this.db.select({ userId: riders.userId }).from(riders).where(eq(riders.id, order.riderId));
+    this.realtime.orderMessage(order, { id: msg.id }, riderUserId);
+    return { ...msg, mine: true };
   }
 
   private async canView(user: { id: number; role: string }, order: Order) {

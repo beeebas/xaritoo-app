@@ -64,6 +64,13 @@
       "when": 1798100000000,
       "tag": "0008_launch_new_services",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0009_order_messages",
+      "breakpoints": true
     }
   ]
 }

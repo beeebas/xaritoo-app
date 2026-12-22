@@ -1,11 +1,12 @@
 'use client';
 
+import OrderChat from '@/components/OrderChat';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Empty, ErrorNote, Field, PageTitle, Saved, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
-import { api, apiBase, getTokens, setTokens, uploadImage } from '@/lib/api';
+import { api, apiBase, getTokens, setTokens, uploadImage, VENDOR_STORE_KEY } from '@/lib/api';
 import { useApi, useMe } from '@/lib/hooks';
 import { ago, dateTime, money, paymentLine, toPaisa, toRupees } from '@/lib/format';
 import { chime } from '@/lib/chime';
@@ -15,8 +16,9 @@ import type { Item } from '@/lib/types';
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
 type Store = { id: number; moduleId: number; name: string; status: string; isOpen: boolean; minOrder: number; prepMinutes: number; packagingFee: number; logoUrl: string | null; coverUrl: string | null; balance: number; selfDelivery: boolean };
-type Order = { id: number; code: string; status: string; total: number; subtotal: number; paymentMethod: string; paymentStatus: string; note: string | null; createdAt: string; riderId: number | null; scheduledFor?: string | null; prescriptionUrl?: string | null; dropLine?: string; items: { id: number; name: string; variation: string | null; quantity: number; addons: { name: string }[] }[] };
+type Order = { id: number; code: string; status: string; total: number; subtotal: number; paymentMethod: string; paymentStatus: string; note: string | null; createdAt: string; riderId: number | null; scheduledFor?: string | null; prescriptionUrl?: string | null; dropLine?: string; store?: { id: number; name: string; city: string; selfDelivery: boolean } | null; items: { id: number; name: string; variation: string | null; quantity: number; addons: { name: string }[] }[] };
 type Cat = { id: number; name: string };
+type MyStore = { id: number; name: string; city: string; status: string; isOpen: boolean; selfDelivery: boolean };
 
 function Apply({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ module: 'food', name: '', address: '', phone: '', panVat: '' });
@@ -52,8 +54,8 @@ type Summary = {
   balance: number;
 };
 
-function SummaryBar({ reloadKey }: { reloadKey: number }) {
-  const sum = useApi<Summary>('/vendor/summary', [reloadKey]);
+function SummaryBar({ reloadKey, scope }: { reloadKey: number; scope: string }) {
+  const sum = useApi<Summary>(`/vendor/summary?store=${scope}`, [reloadKey]);
   const d = sum.data;
   const max = Math.max(1, ...(d?.days.map((x) => x.sales) ?? [0]));
   return (
@@ -91,9 +93,11 @@ const LANES: { title: string; statuses: string[]; empty: string }[] = [
   { title: 'Ready and on the way', statuses: ['ready', 'picked_up'], empty: 'Nothing waiting for a rider.' },
 ];
 
-function OrderCard({ o, store, act, busy, now }: { o: Order; store: Store; act: (o: Order, action: string, body?: Record<string, unknown>) => void; busy: boolean; now: number }) {
+function OrderCard({ o, store, showStore = false, act, busy, now }: { o: Order; store: Store; showStore?: boolean; act: (o: Order, action: string, body?: Record<string, unknown>) => void; busy: boolean; now: number }) {
+  const selfDelivery = o.store?.selfDelivery ?? store.selfDelivery;
   const [ask, setAsk] = useState<'reject' | 'deliver' | null>(null);
   const [text, setText] = useState('');
+  const [chat, setChat] = useState(false);
   const age = (now - new Date(o.createdAt).getTime()) / 60000;
   const late = o.status === 'placed' && age >= 3;
   return (
@@ -101,6 +105,7 @@ function OrderCard({ o, store, act, busy, now }: { o: Order; store: Store; act: 
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-mono text-[15px] font-bold">{o.code}</div>
+          {showStore && o.store && <div className="text-xs font-semibold text-brand-text">{o.store.name}, {o.store.city}</div>}
           <div className="text-xs text-slate">{paymentLine(o.paymentMethod, o.paymentStatus)}</div>
         </div>
         <div className="text-right">
@@ -141,17 +146,23 @@ function OrderCard({ o, store, act, busy, now }: { o: Order; store: Store; act: 
           {o.status === 'placed' && <><button className="btn-primary flex-1" disabled={busy} onClick={() => act(o, 'accept')}>Accept</button><button className="btn-ghost" disabled={busy} onClick={() => setAsk('reject')}>Reject</button></>}
           {o.status === 'accepted' && <button className="btn-ghost" disabled={busy} onClick={() => act(o, 'preparing')}>Start preparing</button>}
           {['accepted', 'preparing'].includes(o.status) && <button className="btn-primary flex-1" disabled={busy} onClick={() => act(o, 'ready')}>Ready for pickup</button>}
-          {store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <button className="btn-ghost" disabled={busy} onClick={() => setAsk('deliver')}>Delivered</button>}
-          {!store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <span className="text-xs text-slate">{o.riderId ? 'Rider assigned' : 'Finding a rider'}</span>}
+          {selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <button className="btn-ghost" disabled={busy} onClick={() => setAsk('deliver')}>Delivered</button>}
+          {!selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <span className="text-xs text-slate">{o.riderId ? 'Rider assigned' : 'Finding a rider'}</span>}
           {o.status === 'picked_up' && <span className="text-xs text-slate">Rider is on the way to the customer</span>}
+          <button className="btn-ghost ml-auto" aria-expanded={chat} onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Chat with customer'}</button>
         </div>
       )}
+      {chat && <OrderChat orderId={o.id} title="Chat with the customer" hint={o.scheduledFor ? 'Agree the work and the price before you start.' : undefined} />}
     </div>
   );
 }
 
-function Orders({ store }: { store: Store }) {
-  const orders = useApi<Order[]>('/vendor/orders?status=placed,accepted,preparing,ready,picked_up');
+function Orders({ store, mine }: { store: Store; mine: MyStore[] }) {
+  const many = mine.length > 1;
+  const [allStores, setAllStores] = useState(true);
+  const scope = many && allStores ? 'all' : String(store.id);
+  const watch = many && allStores ? mine.map((m) => m.id) : [store.id];
+  const orders = useApi<Order[]>(`/vendor/orders?status=placed,accepted,preparing,ready,picked_up&store=${scope}`);
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const a = useAction();
@@ -161,13 +172,13 @@ function Orders({ store }: { store: Store }) {
     const t = getTokens();
     if (!t) return;
     const s = io(apiBase(), { auth: { token: t.accessToken }, transports: ['websocket', 'polling'] });
-    s.on('connect', () => s.emit('store.watch', store.id));
+    s.on('connect', () => { for (const id of watch) s.emit('store.watch', id); });
     s.on('order.updated', () => { orders.reload(); setTick((x) => x + 1); });
     const poll = setInterval(orders.reload, 20_000);
     const clock = setInterval(() => setNow(Date.now()), 30_000);
     return () => { s.disconnect(); clearInterval(poll); clearInterval(clock); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.id]);
+  }, [scope]);
 
   // Sound and tab title for orders that are new since the last look.
   useEffect(() => {
@@ -188,7 +199,14 @@ function Orders({ store }: { store: Store }) {
 
   return (
     <>
-      <SummaryBar reloadKey={tick} />
+      {many && (
+        <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Which orders to show">
+          <span className="text-sm text-slate">Show orders from</span>
+          <button className={`rounded-full px-4 py-1.5 text-sm font-semibold ${allStores ? 'bg-ink text-white' : 'bg-white'}`} aria-pressed={allStores} onClick={() => setAllStores(true)}>All {mine.length} stores</button>
+          <button className={`rounded-full px-4 py-1.5 text-sm font-semibold ${!allStores ? 'bg-ink text-white' : 'bg-white'}`} aria-pressed={!allStores} onClick={() => setAllStores(false)}>{store.name}, {mine.find((m) => m.id === store.id)?.city}</button>
+        </div>
+      )}
+      <SummaryBar reloadKey={tick} scope={scope} />
       <ErrorNote error={a.error} />
       {!orders.data ? <Spinner /> : (
         <div className="grid gap-4 lg:grid-cols-3">
@@ -200,7 +218,7 @@ function Orders({ store }: { store: Store }) {
                   {lane.title}<span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums">{list.length}</span>
                 </h2>
                 <div className="space-y-3">
-                  {list.length ? list.map((o) => <OrderCard key={o.id} o={o} store={store} act={act} busy={a.busy} now={now} />)
+                  {list.length ? list.map((o) => <OrderCard key={o.id} o={o} store={store} showStore={many} act={act} busy={a.busy} now={now} />)
                     : <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-sm text-slate">{lane.empty}</p>}
                 </div>
               </section>
@@ -353,12 +371,18 @@ function StoreSettings({ store, reload }: { store: Store; reload: () => void }) 
 
 export default function VendorPage() {
   const { me, loading, reload: reloadMe } = useMe();
-  const store = useApi<Store>(me ? '/vendor/store' : null, [me?.id]);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => { try { setPicked(localStorage.getItem(VENDOR_STORE_KEY)); } catch { /* ignore */ } }, []);
+  const store = useApi<Store>(me ? '/vendor/store' : null, [me?.id, picked]);
+  const mine = useApi<MyStore[]>(me ? '/vendor/stores' : null, [me?.id]);
+  const pick = (id: string) => { try { localStorage.setItem(VENDOR_STORE_KEY, id); } catch { /* ignore */ } setPicked(id); };
   const [tab, setTab] = useState<'orders' | 'menu' | 'store'>('orders');
   const a = useAction();
 
   if (loading) return <Spinner />;
   if (!me) return <LoginRequired title="Sell on Xaritoo" text="Log in or create an account, then tell us about your store. No setup fee; we approve new stores within a day." next="/vendor" />;
+  // A store picked under another login is not this account's: forget it and load the first store.
+  if (store.error && picked) { try { localStorage.removeItem(VENDOR_STORE_KEY); } catch { /* ignore */ } setTimeout(() => setPicked(null)); return <Spinner />; }
   if (store.error) return <Apply onDone={store.reload} />;
   if (!store.data) return <Spinner />;
   const s = store.data;
@@ -380,12 +404,21 @@ export default function VendorPage() {
           </button>
         </div>
       }>{s.name}</PageTitle>
+      {(mine.data?.length ?? 0) > 1 && (
+        <label className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Store</span>
+          <select className="input w-auto min-w-[260px] py-2" value={String(s.id)} onChange={(e) => pick(e.target.value)}>
+            {mine.data!.map((m) => <option key={m.id} value={m.id}>{m.name}, {m.city}{m.isOpen ? '' : ' (closed)'}</option>)}
+          </select>
+          <span className="text-slate">Menu, settings and Open/Closed apply to this store.</span>
+        </label>
+      )}
       <div className="mb-4 flex gap-2">
         {(['orders', 'menu', 'store'] as const).map((t) => <button key={t} className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => setTab(t)}>{t === 'orders' ? 'Live orders' : t === 'menu' ? 'Menu' : 'Store settings'}</button>)}
       </div>
-      {tab === 'orders' && <Orders store={s} />}
-      {tab === 'menu' && <Menu moduleId={s.moduleId} />}
-      {tab === 'store' && <StoreSettings store={s} reload={store.reload} />}
+      {tab === 'orders' && <Orders key={s.id} store={s} mine={mine.data ?? []} />}
+      {tab === 'menu' && <Menu key={s.id} moduleId={s.moduleId} />}
+      {tab === 'store' && <StoreSettings key={s.id} store={s} reload={store.reload} />}
     </>
   );
 }

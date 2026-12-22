@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { DemoService } from './demo/demo.service';
+import { LaunchService } from './launch/launch.service';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { UPLOAD_DIR } from './uploads/uploads.controller';
 import { runMigrations } from './db/migrate';
@@ -25,6 +26,9 @@ async function bootstrap() {
   // Base data (Nepal, modules, launch zones, admin). Safe to repeat on every start.
   if (process.env.SEED_ON_START === 'true') await seed();
   const app = configureApp(await NestFactory.create<NestExpressApplication>(AppModule)) as NestExpressApplication;
+  const launch = app.get(LaunchService);
+  await launch.retireSamples().catch((e) => console.error('Removing sample stores failed', e));
+  await launch.startOrWait().catch((e) => console.error('Launch stores failed', e));
   const sample = await app.get(DemoService).loadOnStartIfWanted().catch((e) => { console.error('Sample catalog failed', e); return null; });
   if (sample?.created) console.log(`Sample catalog loaded: ${sample.stores} stores`);
   app.useStaticAssets(UPLOAD_DIR, { prefix: '/uploads', maxAge: '30d' });

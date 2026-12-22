@@ -53,11 +53,17 @@ async function refresh(): Promise<boolean> {
 }
 
 /** Calls the API under /v1. Refreshes the login once on 401. */
+export const VENDOR_STORE_KEY = 'xr.vendor.store';
+
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}, retry = true): Promise<T> {
   const t = getTokens();
   const headers: Record<string, string> = {};
   if (t) headers.Authorization = `Bearer ${t.accessToken}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  // Owners with several stores: seller requests go to the store picked in the switcher.
+  if (path.startsWith('/vendor/') && typeof window !== 'undefined') {
+    try { const sid = localStorage.getItem(VENDOR_STORE_KEY); if (sid) headers['X-Store-Id'] = sid; } catch { /* ignore */ }
+  }
   const res = await fetch(`${apiBase()}/v1${path}`, {
     method: opts.method ?? (opts.body !== undefined || opts.form ? 'POST' : 'GET'),
     headers,
