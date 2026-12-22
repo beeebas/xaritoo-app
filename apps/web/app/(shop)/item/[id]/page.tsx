@@ -6,6 +6,7 @@ import ItemReviews, { ReviewPage, Stars } from '@/components/ItemReviews';
 import { TrackView } from '@/lib/recent';
 import { notFound, permanentRedirect } from 'next/navigation';
 import BuyBox from '@/components/BuyBox';
+import Gallery from '@/components/Gallery';
 import { TINT, TintPanel } from '@/components/Ridge';
 import ProductCard, { ProductHit } from '@/components/ProductCard';
 import { IconBike, IconPin, IconShield, IconStore, IconWallet } from '@/components/icons';
@@ -14,7 +15,7 @@ import { itemPath, slugify } from '@/lib/slug';
 
 type Details = { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[]; rx?: boolean; minQty?: number; durationMin?: number };
 type ItemPage = {
-  id: number; name: string; description: string | null; imageUrl: string | null; price: number; discountPrice: number | null;
+  id: number; name: string; description: string | null; imageUrl: string | null; images?: string[]; price: number; discountPrice: number | null;
   variations: { name: string; price: number }[]; addons: { name: string; price: number }[]; stock: number | null; isVeg: boolean | null;
   details: Details; ratingSum?: number; ratingCount?: number;
   store: { id: number; name: string; address: string; isOpen: boolean; isDemo?: boolean; prepMinutes: number; rating: number | null; ratingCount: number; logoUrl: string | null };
@@ -71,7 +72,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const jsonLd = [
     {
       '@context': 'https://schema.org', '@type': 'Product', '@id': `${url}#product`,
-      name: i.name, description: i.description ?? undefined, image: big(i.imageUrl) ?? undefined, sku: `XR-${i.id}`,
+      name: i.name, description: i.description ?? undefined, image: [i.imageUrl, ...(i.images ?? [])].filter((x): x is string => !!x).map((x) => big(x)!), sku: `XR-${i.id}`,
       brand: d.brand ? { '@type': 'Brand', name: d.brand } : undefined,
       category: [i.module?.name, i.category?.name].filter(Boolean).join(' > ') || undefined,
       countryOfOrigin: d.origin ? 'NP' : undefined,
@@ -115,11 +116,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       </nav>
 
       <div className="grid gap-4 rounded-2xl bg-white p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] lg:gap-8 lg:p-8">
-        <div className="overflow-hidden rounded-xl bg-bg">
-          {i.imageUrl
-            ? <img src={big(i.imageUrl, 900)!} alt={i.name} className="aspect-square h-full w-full object-cover" />
-            : <div className="aspect-square"><Cover name={i.name} size="lg" /></div>}
-        </div>
+        <Gallery name={i.name} photos={[i.imageUrl, ...(i.images ?? [])].filter((x): x is string => !!x).map((x) => big(x, 900)!)} />
 
         <div className="min-w-0">
           {(d.brand || i.category) && (

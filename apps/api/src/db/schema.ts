@@ -210,6 +210,8 @@ export const items = pgTable('items', {
   name: text('name').notNull(),
   description: text('description'),
   imageUrl: text('image_url'),
+  /** More photos after the main one, shown in the product page gallery. */
+  images: jsonb('images').$type<string[]>().notNull().default([]),
   price: money('price'),
   discountPrice: bigint('discount_price', { mode: 'number' }),
   variations: jsonb('variations').$type<ItemVariation[]>().notNull().default([]),

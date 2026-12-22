@@ -728,6 +728,18 @@ describe('Phase 1 flows', () => {
     const checkIn = new Date(Date.now() + 2 * 86_400_000); checkIn.setUTCHours(8, 15, 0, 0); // 2 pm Nepal time
     const q = await http.post('/v1/orders/quote').set(as(customerT)).send({ storeId: hotel.id, drop: HOME, items: [{ itemId: room.id, quantity: 2 }], scheduledFor: checkIn.toISOString() }).expect(201);
     expect(q.body).toMatchObject({ isStay: true, isBooking: true });
+    // Photos fill in where missing, and never replace an owner's photo.
+    await pool.query("UPDATE items SET image_url = 'https://example.com/own.jpg' WHERE name = 'Room stay, per night'");
+    expect(await launch.fillPhotos()).toBeGreaterThan(0);
+    const mask = (await pool.query("SELECT image_url, images FROM items WHERE name LIKE 'Tophimal Organic Herbal Damage Repair%' LIMIT 1")).rows[0];
+    expect(mask.image_url).toMatch(/^https:\/\/tophimal\.com\.np\//);
+    expect(mask.images).toHaveLength(2);
+    const roomRow = (await pool.query("SELECT image_url, images FROM items WHERE name = 'Room stay, per night'")).rows[0];
+    expect(roomRow.image_url).toBe('https://example.com/own.jpg');
+    expect(roomRow.images).toHaveLength(2);
+    expect(await launch.fillPhotos()).toBe(0);
+    const covers = Number((await pool.query("SELECT count(*) n FROM stores WHERE slug LIKE 'tophimal-%' AND cover_url IS NULL")).rows[0].n);
+    expect(covers).toBe(0);
     const owner = (await pool.query("SELECT role FROM users WHERE email = 'tophimalnp@gmail.com'")).rows[0];
     expect(owner.role).toBe('vendor');
     const found = await http.get('/v1/search').query({ ...KTM, q: 'Fairy Skin' }).expect(200);

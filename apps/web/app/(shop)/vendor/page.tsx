@@ -231,7 +231,7 @@ function Orders({ store, mine }: { store: Store; mine: MyStore[] }) {
   );
 }
 
-const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '', brand: '', unit: '', origin: '', highlights: '', specs: '', rx: false, minQty: '', durationMin: '' };
+const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '', images: [] as string[], brand: '', unit: '', origin: '', highlights: '', specs: '', rx: false, minQty: '', durationMin: '' };
 /** "Half:150, Full:250" <-> [{name, price}] with prices in paisa. */
 const parseOpts = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [n, p] = x.split(':'); return { name: n.trim(), price: toPaisa(p) }; });
 const showOpts = (o: { name: string; price: number }[]) => o.map((x) => `${x.name}:${x.price / 100}`).join(', ');
@@ -253,7 +253,7 @@ function Menu({ moduleId }: { moduleId: number }) {
       name: f.name, description: f.description || undefined, price: toPaisa(f.price),
       discountPrice: f.discountPrice ? toPaisa(f.discountPrice) : null, categoryId: f.categoryId ? Number(f.categoryId) : undefined,
       stock: f.stock === '' ? null : Number(f.stock), isVeg: f.isVeg === '' ? undefined : f.isVeg === 'veg',
-      variations: parseOpts(f.variations), addons: parseOpts(f.addons), imageUrl: f.imageUrl || undefined, available: true,
+      variations: parseOpts(f.variations), addons: parseOpts(f.addons), imageUrl: f.imageUrl || undefined, images: f.images, available: true,
       details: {
         brand: f.brand || undefined, unit: f.unit || undefined, origin: f.origin || undefined, highlights: lines(f.highlights).slice(0, 8), specs: parseSpecs(f.specs).slice(0, 12),
         rx: f.rx || undefined, minQty: Number(f.minQty) > 1 ? Number(f.minQty) : undefined, durationMin: Number(f.durationMin) >= 10 ? Number(f.durationMin) : undefined,
@@ -281,7 +281,7 @@ function Menu({ moduleId }: { moduleId: number }) {
                 <td><button className="text-sm underline" onClick={() => { setEditing(i.id); setF({
                   name: i.name, description: i.description ?? '', price: toRupees(i.price), discountPrice: i.discountPrice != null ? toRupees(i.discountPrice) : '',
                   categoryId: i.categoryId ? String(i.categoryId) : '', stock: i.stock == null ? '' : String(i.stock),
-                  isVeg: i.isVeg == null ? '' : i.isVeg ? 'veg' : 'nonveg', variations: showOpts(i.variations), addons: showOpts(i.addons), imageUrl: i.imageUrl ?? '',
+                  isVeg: i.isVeg == null ? '' : i.isVeg ? 'veg' : 'nonveg', variations: showOpts(i.variations), addons: showOpts(i.addons), imageUrl: i.imageUrl ?? '', images: i.images ?? [],
                   brand: i.details?.brand ?? '', unit: i.details?.unit ?? '', origin: i.details?.origin ?? '',
                   highlights: (i.details?.highlights ?? []).join('\n'), specs: (i.details?.specs ?? []).map((x) => `${x.label}: ${x.value}`).join('\n'),
                   rx: !!i.details?.rx, minQty: i.details?.minQty ? String(i.details.minQty) : '', durationMin: i.details?.durationMin ? String(i.details.durationMin) : '',
@@ -325,7 +325,33 @@ function Menu({ moduleId }: { moduleId: number }) {
           {kind === 'services' && <Field label="How long the visit takes (minutes)"><input className="input" inputMode="numeric" placeholder="60" value={f.durationMin} onChange={(e) => setF({ ...f, durationMin: e.target.value.replace(/\D/g, '') })} /></Field>}
           <Field label="Highlights" hint="One per line, up to 8"><textarea className="input" rows={3} value={f.highlights} onChange={(e) => setF({ ...f, highlights: e.target.value })} /></Field>
           <Field label="Specifications" hint="One per line, like Warranty: 1 year"><textarea className="input" rows={3} value={f.specs} onChange={(e) => setF({ ...f, specs: e.target.value })} /></Field>
-          <Field label="Photo"><input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (file) await a.run(async () => setF({ ...f, imageUrl: await uploadImage(file) })); }} /></Field>
+          <Field label="Main photo">
+            <div className="flex items-center gap-3">
+              {f.imageUrl && <img src={f.imageUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />}
+              <input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (file) await a.run(async () => setF({ ...f, imageUrl: await uploadImage(file) })); }} />
+            </div>
+          </Field>
+          <Field label="More photos" hint="Up to 7. Customers swipe through them on the product page.">
+            <div className="space-y-2">
+              {f.images.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {f.images.map((src, k) => (
+                    <li key={src + k} className="relative">
+                      <img src={src} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                      <button type="button" aria-label={`Remove photo ${k + 2}`} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-xs text-white" onClick={() => setF({ ...f, images: f.images.filter((_, j) => j !== k) })}>×</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {f.images.length < 7 && (
+                <input type="file" accept="image/*" multiple onChange={async (e) => {
+                  const files = [...(e.target.files ?? [])].slice(0, 7 - f.images.length);
+                  if (files.length) await a.run(async () => { const urls: string[] = []; for (const file of files) urls.push(await uploadImage(file)); setF((cur) => ({ ...cur, images: [...cur.images, ...urls].slice(0, 7) })); });
+                  e.target.value = '';
+                }} />
+              )}
+            </div>
+          </Field>
           <div className="flex gap-2">
             <button className="btn-primary" disabled={a.busy || !f.name || !f.price} onClick={save}>{editing ? 'Save' : 'Add item'}</button>
             {editing && <button className="btn-ghost" onClick={() => { setEditing(null); setF(blankItem); }}>Cancel</button>}

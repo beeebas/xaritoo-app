@@ -64,7 +64,7 @@ class DetailsDto {
   @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SpecDto) specs?: SpecDto[];
   @IsOptional() @IsBoolean() rx?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(999) minQty?: number;
-  @IsOptional() @IsInt() @Min(10) @Max(600) durationMin?: number;
+  @IsOptional() @IsInt() @Min(10) @Max(1440) durationMin?: number;
 }
 
 class ItemDto {
@@ -72,6 +72,8 @@ class ItemDto {
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional() @IsInt() categoryId?: number;
   @IsOptional() @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s()'"]+)$/, { message: 'Upload the picture again' }) imageUrl?: string;
+  /** Up to 7 more photos for the product page gallery. */
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s()'"]+)$/, { each: true, message: 'Upload the extra pictures again' }) images?: string[];
   @IsInt() @Min(0) price: number;
   @IsOptional() @IsInt() @Min(0) discountPrice?: number | null;
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PricedOptionDto) variations?: PricedOptionDto[];

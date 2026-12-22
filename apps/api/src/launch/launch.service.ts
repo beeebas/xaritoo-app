@@ -4,6 +4,7 @@ import { pointInPolygon } from '../common/geo';
 import { DB, Database } from '../db/db.module';
 import { categories, items, modules, settings, stores, users, zones } from '../db/schema';
 import { LAUNCH_OWNER_EMAIL, LAUNCH_STORES, LAUNCH_VERSION } from './launch.catalog';
+import { ITEM_PHOTOS, STORE_COVERS } from './launch.photos';
 import { DemoService } from '../demo/demo.service';
 
 const DONE_KEY = `launch_catalog.${LAUNCH_VERSION}`;
@@ -36,11 +37,35 @@ export class LaunchService implements OnModuleDestroy {
   /** Adds the stores now, then hands them to the owner's account as soon as it exists. */
   async startOrWait() {
     const r = await this.ensure();
+    await this.fillPhotos().catch((e) => this.log.warn(`Photos not added: ${e}`));
     if ((await this.handOver()) === 'waiting' && !this.timer) {
       this.timer = setInterval(() => { this.handOver().then((x) => { if (x !== 'waiting' && this.timer) { clearInterval(this.timer); this.timer = undefined; } }).catch(() => undefined); }, 5 * 60_000);
       this.timer.unref?.();
     }
     return r;
+  }
+
+  /** Adds photos to launch stores and items that have none. Never replaces an existing photo. */
+  async fillPhotos() {
+    let n = 0;
+    for (const d of LAUNCH_STORES) {
+      const list = await this.db.select({ id: stores.id, coverUrl: stores.coverUrl }).from(stores).where(like(stores.slug, `${d.key}-%`));
+      for (const st of list) {
+        const cover = STORE_COVERS[d.key];
+        if (cover && !st.coverUrl) { await this.db.update(stores).set({ coverUrl: cover }).where(eq(stores.id, st.id)); n++; }
+        const its = await this.db.select({ id: items.id, name: items.name, imageUrl: items.imageUrl, images: items.images }).from(items).where(eq(items.storeId, st.id));
+        for (const it of its) {
+          const pics = ITEM_PHOTOS[it.name];
+          if (!pics?.length) continue;
+          const set: { imageUrl?: string; images?: string[] } = {};
+          if (!it.imageUrl) set.imageUrl = pics[0];
+          if (!it.images?.length && pics.length > 1) set.images = pics.slice(1);
+          if (Object.keys(set).length) { await this.db.update(items).set(set).where(eq(items.id, it.id)); n++; }
+        }
+      }
+    }
+    if (n) this.log.log(`Launch photos added: ${n}`);
+    return n;
   }
 
   private slugs() { return LAUNCH_STORES.filter((d) => (d.owner ?? 'brand') === 'brand').map((d) => `${d.key}-%`); }
@@ -96,7 +121,7 @@ export class LaunchService implements OnModuleDestroy {
           for (const [ci, group] of d.menu.entries()) {
             const [cat] = await tx.insert(categories).values({ storeId: store.id, name: group.category, sortOrder: ci }).returning();
             await tx.insert(items).values(group.items.map((it) => ({
-              storeId: store.id, categoryId: cat.id, name: it.name, description: it.description, imageUrl: it.image ?? null,
+              storeId: store.id, categoryId: cat.id, name: it.name, description: it.description, imageUrl: it.image ?? null, images: [],
               price: rs(it.price), discountPrice: null, variations: [], addons: [], details: it.details ?? {}, stock: null, isVeg: null, available: true,
             })));
           }
