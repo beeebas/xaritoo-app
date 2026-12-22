@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Logo } from './icons';
 import { moduleHref, useHome } from '@/lib/content';
+import { useMe } from '@/lib/hooks';
 
 type Biz = { name: string; supportPhone: string; supportEmail: string; address: string };
 
@@ -52,7 +53,12 @@ export default function Footer() {
       { label: 'Deals', href: '/deals' },
     ],
   };
-  const cols = [shop, ...COLS];
+  const { me } = useMe();
+  const signedOutOnly = new Set(['/login', '/signup']);
+  const cols = [shop, ...COLS].map((c) => c.title !== 'Your account' ? c : {
+    ...c,
+    links: me ? [{ label: 'Account', href: '/account' }, ...c.links.filter((l) => !signedOutOnly.has(l.href ?? ''))] : c.links,
+  });
   return (
     <footer className="mt-6 border-t border-line bg-white">
       <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-10 text-sm lg:grid-cols-6 lg:px-6 lg:py-14">

@@ -400,6 +400,18 @@ describe('Phase 1 flows', () => {
     const after = await http.get('/v1/stores').query(KTM).expect(200);
     expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
   });
+  it('vendor dashboard summary counts today in Nepal time and ignores bad filters', async () => {
+    const sum = await http.get('/v1/vendor/summary').set(as(vendorT)).expect(200);
+    const delivered = await pool.query("SELECT COALESCE(SUM(subtotal),0)::bigint s, COUNT(*)::int n FROM orders WHERE store_id = $1 AND status = 'delivered'", [storeId]);
+    expect(sum.body.week.sales).toBe(Number(delivered.rows[0].s));
+    expect(sum.body.today.delivered).toBe(delivered.rows[0].n);
+    expect(sum.body.days).toHaveLength(7);
+    expect(sum.body.days[6].orders).toBe(sum.body.today.orders);
+    expect(sum.body.topItems[0].name).toBeTruthy();
+    await http.get('/v1/vendor/summary').set(as(customerT)).expect(403);
+    expect((await http.get('/v1/vendor/orders').query({ status: 'nonsense' }).set(as(vendorT)).expect(200)).body).toEqual([]);
+  });
+
   it('owner manages the home page, banners, sponsored stores, deals and service switches', async () => {
     // Home page ships with a default layout and the public modules list.
     const home = await http.get('/v1/home').expect(200);

@@ -41,3 +41,20 @@ export const STATUS_COLOR: Record<string, string> = {
   approved: 'bg-emerald-100 text-emerald-800',
   suspended: 'bg-red-100 text-red-800',
 };
+
+const PAY: Record<string, string> = { cod: 'Cash on delivery', wallet: 'Wallet', esewa: 'eSewa', khalti: 'Khalti' };
+/** "Cash on delivery, not paid yet" / "eSewa, paid". */
+export function paymentLine(method: string, status: string) {
+  const m = PAY[method] ?? method;
+  if (status === 'paid') return `${m}, paid`;
+  if (status === 'refunded') return `${m}, refunded`;
+  return method === 'cod' ? `${m}, collect at the door` : `${m}, not paid yet`;
+}
+
+/** "just now", "4 min", "1 h 12 min". */
+export function ago(iso: string, now = Date.now()) {
+  const min = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}

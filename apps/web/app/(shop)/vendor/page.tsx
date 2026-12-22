@@ -2,12 +2,13 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Empty, ErrorNote, Field, PageTitle, Saved, Spinner, Status, useAction } from '@/components/ui';
 import { api, apiBase, getTokens, setTokens, uploadImage } from '@/lib/api';
 import { useApi, useMe } from '@/lib/hooks';
-import { dateTime, money, toPaisa, toRupees } from '@/lib/format';
+import { ago, dateTime, money, paymentLine, toPaisa, toRupees } from '@/lib/format';
+import { chime } from '@/lib/chime';
 import type { Item } from '@/lib/types';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
@@ -41,51 +42,161 @@ function Apply({ onDone }: { onDone: () => void }) {
   );
 }
 
+type Summary = {
+  today: { orders: number; delivered: number; cancelled: number; sales: number };
+  week: { orders: number; sales: number };
+  days: { date: string; orders: number; sales: number }[];
+  topItems: { name: string; qty: number }[];
+  balance: number;
+};
+
+function SummaryBar({ reloadKey }: { reloadKey: number }) {
+  const sum = useApi<Summary>('/vendor/summary', [reloadKey]);
+  const d = sum.data;
+  const max = Math.max(1, ...(d?.days.map((x) => x.sales) ?? [0]));
+  return (
+    <div className="mb-5 grid gap-3 lg:grid-cols-[repeat(4,1fr)_1.4fr]">
+      {[
+        ['Orders today', d ? String(d.today.orders) : '…', d ? `${d.today.delivered} delivered${d.today.cancelled ? `, ${d.today.cancelled} cancelled` : ''}` : ''],
+        ['Sales today', d ? money(d.today.sales) : '…', 'Delivered orders, before commission'],
+        ['Last 7 days', d ? money(d.week.sales) : '…', d ? `${d.week.orders} orders` : ''],
+        ['Balance', d ? money(d.balance) : '…', 'Paid out by Xaritoo'],
+      ].map(([k, v, h]) => (
+        <div key={k} className="rounded-2xl border border-line bg-white p-4">
+          <div className="text-xs font-semibold text-slate">{k}</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums">{v}</div>
+          <div className="mt-0.5 text-xs text-slate">{h}</div>
+        </div>
+      ))}
+      <div className="rounded-2xl border border-line bg-white p-4">
+        <div className="flex items-baseline justify-between text-xs font-semibold text-slate"><span>Sales by day</span>{d?.topItems[0] && <span>Best seller: {d.topItems[0].name}</span>}</div>
+        <div className="mt-2 flex h-16 items-end gap-1.5" role="img" aria-label={d ? `Sales for the last 7 days: ${d.days.map((x) => money(x.sales)).join(', ')}` : 'Loading'}>
+          {(d?.days ?? Array.from({ length: 7 }, () => ({ date: '', orders: 0, sales: 0 }))).map((x, i) => (
+            <div key={i} className="flex flex-1 flex-col items-center gap-1" title={x.date ? `${x.date}: ${money(x.sales)}, ${x.orders} orders` : undefined}>
+              <div className={`w-full rounded-t ${i === 6 ? 'bg-brand' : 'bg-brand/35'}`} style={{ height: `${Math.max(3, (x.sales / max) * 52)}px` }} />
+              <span className="text-[10px] text-slate">{x.date ? new Date(x.date).toLocaleDateString('en-GB', { weekday: 'narrow' }) : ''}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const LANES: { title: string; statuses: string[]; empty: string }[] = [
+  { title: 'New', statuses: ['placed'], empty: 'New orders appear here with a sound.' },
+  { title: 'Preparing', statuses: ['accepted', 'preparing'], empty: 'Nothing cooking.' },
+  { title: 'Ready and on the way', statuses: ['ready', 'picked_up'], empty: 'Nothing waiting for a rider.' },
+];
+
+function OrderCard({ o, store, act, busy, now }: { o: Order; store: Store; act: (o: Order, action: string, body?: Record<string, unknown>) => void; busy: boolean; now: number }) {
+  const [ask, setAsk] = useState<'reject' | 'deliver' | null>(null);
+  const [text, setText] = useState('');
+  const age = (now - new Date(o.createdAt).getTime()) / 60000;
+  const late = o.status === 'placed' && age >= 3;
+  return (
+    <div className={`space-y-2 rounded-xl border bg-white p-4 ${late ? 'border-crimson shadow-[0_0_0_2px_rgba(200,16,46,.15)]' : 'border-line'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-mono text-[15px] font-bold">{o.code}</div>
+          <div className="text-xs text-slate">{paymentLine(o.paymentMethod, o.paymentStatus)}</div>
+        </div>
+        <div className="text-right">
+          <Status value={o.status} />
+          <div className={`mt-1 text-xs tabular-nums ${late ? 'font-semibold text-crimson' : 'text-slate'}`}>{ago(o.createdAt, now)}{late ? ', waiting' : ''}</div>
+        </div>
+      </div>
+      <ul className="space-y-0.5 text-sm">
+        {o.items.map((i) => (
+          <li key={i.id}><b className="tabular-nums">{i.quantity} ×</b> {i.name}{i.variation ? ` (${i.variation})` : ''}{i.addons.length ? <span className="text-slate"> + {i.addons.map((x) => x.name).join(', ')}</span> : null}</li>
+        ))}
+      </ul>
+      {o.note && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm">Customer note: {o.note}</p>}
+      <div className="flex items-center justify-between border-t border-line pt-2 text-sm"><span className="text-slate">Items</span><b className="tabular-nums">{money(o.subtotal)}</b></div>
+      {ask ? (
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); act(o, ask, ask === 'reject' ? { reason: text.trim() || 'Not available right now' } : { otp: text.trim() }); setAsk(null); setText(''); }}>
+          <input autoFocus className="input" value={text} onChange={(e) => setText(e.target.value)}
+            placeholder={ask === 'reject' ? 'Reason the customer will see, for example: Out of momo' : 'Delivery code from the customer'}
+            inputMode={ask === 'deliver' ? 'numeric' : undefined} maxLength={ask === 'deliver' ? 4 : 200} />
+          <div className="flex gap-2">
+            <button className={ask === 'reject' ? 'btn-ghost text-crimson' : 'btn-primary'} disabled={busy || (ask === 'deliver' && text.trim().length !== 4)}>{ask === 'reject' ? 'Reject order' : 'Mark delivered'}</button>
+            <button type="button" className="btn-ghost" onClick={() => { setAsk(null); setText(''); }}>Back</button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {o.status === 'placed' && <><button className="btn-primary flex-1" disabled={busy} onClick={() => act(o, 'accept')}>Accept</button><button className="btn-ghost" disabled={busy} onClick={() => setAsk('reject')}>Reject</button></>}
+          {o.status === 'accepted' && <button className="btn-ghost" disabled={busy} onClick={() => act(o, 'preparing')}>Start preparing</button>}
+          {['accepted', 'preparing'].includes(o.status) && <button className="btn-primary flex-1" disabled={busy} onClick={() => act(o, 'ready')}>Ready for pickup</button>}
+          {store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <button className="btn-ghost" disabled={busy} onClick={() => setAsk('deliver')}>Delivered</button>}
+          {!store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <span className="text-xs text-slate">{o.riderId ? 'Rider assigned' : 'Finding a rider'}</span>}
+          {o.status === 'picked_up' && <span className="text-xs text-slate">Rider is on the way to the customer</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Orders({ store }: { store: Store }) {
   const orders = useApi<Order[]>('/vendor/orders?status=placed,accepted,preparing,ready,picked_up');
+  const [tick, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const a = useAction();
+  const known = useRef<Set<number> | null>(null);
+
   useEffect(() => {
     const t = getTokens();
     if (!t) return;
     const s = io(apiBase(), { auth: { token: t.accessToken }, transports: ['websocket', 'polling'] });
     s.on('connect', () => s.emit('store.watch', store.id));
-    s.on('order.updated', () => {
-      orders.reload();
-      try { new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=').play(); } catch { /* sound is optional */ }
-    });
+    s.on('order.updated', () => { orders.reload(); setTick((x) => x + 1); });
     const poll = setInterval(orders.reload, 20_000);
-    return () => { s.disconnect(); clearInterval(poll); };
+    const clock = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { s.disconnect(); clearInterval(poll); clearInterval(clock); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.id]);
-  const act = (o: Order, action: string) => a.run(async () => {
-    let body: Record<string, unknown> = {};
-    if (action === 'reject') body = { reason: prompt('Reason (customer sees this)') ?? 'Not available' };
-    if (action === 'deliver') body = { otp: prompt('Delivery code from customer') ?? '' };
+
+  // Sound and tab title for orders that are new since the last look.
+  useEffect(() => {
+    if (!orders.data) return;
+    const placed = orders.data.filter((o) => o.status === 'placed');
+    const fresh = placed.filter((o) => known.current && !known.current.has(o.id));
+    if (fresh.length) chime();
+    known.current = new Set(orders.data.map((o) => o.id));
+    const base = `${store.name} | Xaritoo`;
+    document.title = placed.length ? `(${placed.length}) New order${placed.length > 1 ? 's' : ''} | ${base}` : base;
+  }, [orders.data, store.name]);
+
+  const act = (o: Order, action: string, body: Record<string, unknown> = {}) => a.run(async () => {
     await api(`/vendor/orders/${o.id}/${action}`, { body });
-    orders.reload();
+    await orders.reload();
+    setTick((x) => x + 1);
   });
-  if (!orders.data) return <Spinner />;
-  if (!orders.data.length) return <Empty>No active orders. New orders appear here instantly.</Empty>;
+
   return (
-    <div className="grid gap-3 md:grid-cols-2">
+    <>
+      <SummaryBar reloadKey={tick} />
       <ErrorNote error={a.error} />
-      {orders.data.map((o) => (
-        <div key={o.id} className="card space-y-2">
-          <div className="flex justify-between"><b className="font-mono">{o.code}</b><Status value={o.status} /></div>
-          <div className="text-xs text-stone-500">{dateTime(o.createdAt)} · {o.paymentMethod} {o.paymentStatus}</div>
-          <ul className="text-sm">{o.items.map((i) => <li key={i.id}>{i.quantity} × {i.name}{i.variation ? ` (${i.variation})` : ''}{i.addons.length ? ` + ${i.addons.map((x) => x.name).join(', ')}` : ''}</li>)}</ul>
-          {o.note && <p className="rounded bg-amber-50 p-2 text-sm">Note: {o.note}</p>}
-          <div className="text-sm font-semibold">Items {money(o.subtotal)}</div>
-          <div className="flex flex-wrap gap-2">
-            {o.status === 'placed' && <><button className="btn-primary" onClick={() => act(o, 'accept')}>Accept</button><button className="btn-ghost" onClick={() => act(o, 'reject')}>Reject</button></>}
-            {o.status === 'accepted' && <button className="btn-primary" onClick={() => act(o, 'preparing')}>Start preparing</button>}
-            {['accepted', 'preparing'].includes(o.status) && <button className="btn-primary" onClick={() => act(o, 'ready')}>Ready for pickup</button>}
-            {store.selfDelivery && ['accepted', 'preparing', 'ready'].includes(o.status) && <button className="btn-ghost" onClick={() => act(o, 'deliver')}>Delivered</button>}
-            {!store.selfDelivery && ['ready', 'preparing', 'accepted'].includes(o.status) && <span className="text-xs text-stone-500">{o.riderId ? 'Rider assigned' : 'Finding a rider…'}</span>}
-          </div>
+      {!orders.data ? <Spinner /> : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {LANES.map((lane) => {
+            const list = orders.data!.filter((o) => lane.statuses.includes(o.status)).sort((x, y) => x.id - y.id);
+            return (
+              <section key={lane.title} aria-labelledby={`lane-${lane.title}`} className="rounded-2xl bg-white/60 p-2">
+                <h2 id={`lane-${lane.title}`} className="flex items-center justify-between px-2 pb-2 pt-1 text-sm font-bold">
+                  {lane.title}<span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums">{list.length}</span>
+                </h2>
+                <div className="space-y-3">
+                  {list.length ? list.map((o) => <OrderCard key={o.id} o={o} store={store} act={act} busy={a.busy} now={now} />)
+                    : <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-sm text-slate">{lane.empty}</p>}
+                </div>
+              </section>
+            );
+          })}
         </div>
-      ))}
-    </div>
+      )}
+      {!store.isOpen && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Your store is closed, so customers cannot order. Tap Closed at the top to open it.</p>}
+    </>
   );
 }
 
@@ -240,9 +351,8 @@ export default function VendorPage() {
     <>
       <PageTitle right={
         <div className="flex items-center gap-3">
-          <span className="text-sm">Balance {money(s.balance)}</span>
           <button className={s.isOpen ? 'btn-primary' : 'btn-ghost'} disabled={a.busy} onClick={() => a.run(async () => { await api('/vendor/store', { method: 'PATCH', body: { isOpen: !s.isOpen } }); store.reload(); reloadMe(); })}>
-            {s.isOpen ? '🟢 Open' : '⚪ Closed'}
+            <span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-full ${s.isOpen ? 'bg-emerald-600' : 'bg-stone-400'}`} aria-hidden />{s.isOpen ? 'Open' : 'Closed'}
           </button>
         </div>
       }>{s.name}</PageTitle>

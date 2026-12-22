@@ -6,10 +6,10 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { categories, items, modules, orderItems, orders, stores } from '../db/schema';
+import { categories, items, modules, orderItems, orders, orderStatus, stores } from '../db/schema';
 import { ZonesService } from '../zones/zones.service';
 import { OrdersService } from '../orders/orders.service';
 import { OtpDto, ReasonDto } from '../orders/orders.dto';
@@ -169,7 +169,10 @@ export class VendorController {
   @Get('orders')
   async orders_(@CurrentUser() u: AuthUser, @Query('status') status?: string) {
     const s = await this.myStore(u.id);
-    const statuses = status ? (status.split(',') as (typeof orders.$inferSelect)['status'][]) : undefined;
+    const known = orderStatus.enumValues as readonly string[];
+    const asked = status ? status.split(',').filter((x) => known.includes(x)) : undefined;
+    if (asked && !asked.length) return [];
+    const statuses = asked as (typeof orders.$inferSelect)['status'][] | undefined;
     const rows = await this.db
       .select()
       .from(orders)
@@ -179,6 +182,51 @@ export class VendorController {
     const ids = rows.map((r) => r.id);
     const lines = ids.length ? await this.db.select().from(orderItems).where(inArray(orderItems.orderId, ids)) : [];
     return rows.map(({ deliveryOtp: _d, pickupOtp: _p, ...o }) => ({ ...o, items: lines.filter((l) => l.orderId === o.id) }));
+  }
+
+  /**
+   * Today's numbers (Nepal time) and the last 7 days of sales for the store dashboard.
+   * Sales are item totals of delivered orders, before commission.
+   */
+  @Roles('vendor')
+  @Get('summary')
+  async summary(@CurrentUser() u: AuthUser) {
+    const s = await this.myStore(u.id);
+    const NPT = 345 * 60_000;
+    const now = Date.now();
+    const dayStart = (offset: number) => {
+      const local = new Date(now + NPT);
+      local.setUTCHours(0, 0, 0, 0);
+      return new Date(local.getTime() - NPT - offset * 86_400_000);
+    };
+    const since = dayStart(6);
+    const rows = await this.db.select({ status: orders.status, subtotal: orders.subtotal, createdAt: orders.createdAt })
+      .from(orders).where(and(eq(orders.storeId, s.id), gte(orders.createdAt, since)));
+    const today = dayStart(0).getTime();
+    const todayRows = rows.filter((r) => r.createdAt.getTime() >= today);
+    const sales = (list: typeof rows) => list.filter((r) => r.status === 'delivered').reduce((t, r) => t + r.subtotal, 0);
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const from = dayStart(6 - i).getTime();
+      const to = from + 86_400_000;
+      const list = rows.filter((r) => r.createdAt.getTime() >= from && r.createdAt.getTime() < to);
+      return { date: new Date(from + NPT).toISOString().slice(0, 10), orders: list.length, sales: sales(list) };
+    });
+    const top = await this.db.select({ name: orderItems.name, qty: sql<number>`sum(${orderItems.quantity})::int` })
+      .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(eq(orders.storeId, s.id), eq(orders.status, 'delivered'), gte(orders.createdAt, since)))
+      .groupBy(orderItems.name).orderBy(desc(sql`sum(${orderItems.quantity})`)).limit(5);
+    return {
+      today: {
+        orders: todayRows.length,
+        delivered: todayRows.filter((r) => r.status === 'delivered').length,
+        cancelled: todayRows.filter((r) => r.status === 'cancelled' || r.status === 'rejected').length,
+        sales: sales(todayRows),
+      },
+      week: { orders: rows.length, sales: sales(rows) },
+      days,
+      topItems: top,
+      balance: s.balance,
+    };
   }
 
   @Roles('vendor')
