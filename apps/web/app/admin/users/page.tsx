@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { dateTime, money } from '@/lib/format';
 
-type User = { id: number; phone: string; name: string | null; role: string; walletBalance: number; loyaltyPoints: number; blocked: boolean; createdAt: string };
+type User = { id: number; phone: string | null; email: string | null; name: string | null; role: string; walletBalance: number; loyaltyPoints: number; blocked: boolean; createdAt: string };
 
 export default function UsersPage() {
   const [q, setQ] = useState('');
@@ -30,10 +30,10 @@ export default function UsersPage() {
             <tbody>
               {users.data.map((u) => (
                 <tr key={u.id}>
-                  <td><b>{u.name ?? '—'}</b><div className="text-xs text-stone-500">{u.phone}</div></td>
+                  <td><b>{u.name ?? '—'}</b><div className="text-xs text-stone-500">{[u.phone, u.email].filter(Boolean).join(', ') || 'No contact'}</div></td>
                   <td>
                     <select className="input w-32" value={u.role} onChange={(e) => {
-                      if (e.target.value !== 'admin' || confirm(`Make ${u.phone} a super admin with full access?`)) update(u, { role: e.target.value });
+                      if (e.target.value !== 'admin' || confirm(`Make ${u.name ?? u.email ?? u.phone} a super admin with full access?`)) update(u, { role: e.target.value });
                     }}>
                       {['customer', 'vendor', 'rider', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>

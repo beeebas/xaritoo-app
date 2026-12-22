@@ -11,6 +11,7 @@ import { configureApp } from '../src/main';
 import { runMigrations } from '../src/db/migrate';
 import { seed } from '../src/db/seed';
 import { esewaSign, PaymentGateways } from '../src/payments/gateways';
+import { OAuth2Client } from 'google-auth-library';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://superapp:superapp@localhost:5432/superapp_test';
 const KTM = { lat: 27.7172, lng: 85.324 }; // Kathmandu, inside the seeded zone
@@ -398,5 +399,81 @@ describe('Phase 1 flows', () => {
     expect(removed.body.removed).toBe(loaded.body.stores);
     const after = await http.get('/v1/stores').query(KTM).expect(200);
     expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
+  });
+  it('signs up and logs in with email and password, without leaking the hash', async () => {
+    const reg = await http.post('/v1/auth/register').send({ name: 'Sita Rai', email: ' Sita@Example.com ', password: 'goodpass1' }).expect(201);
+    expect(reg.body.accessToken).toBeTruthy();
+    expect(reg.body.user.email).toBe('sita@example.com');
+    expect(JSON.stringify(reg.body)).not.toMatch(/hash/i);
+    await http.post('/v1/auth/register').send({ name: 'Copy', email: 'sita@example.com', password: 'goodpass1' }).expect(409);
+    await http.post('/v1/auth/register').send({ name: 'Short', email: 'short@example.com', password: 'short' }).expect(400);
+
+    await http.post('/v1/auth/login').send({ email: 'sita@example.com', password: 'wrongpass' }).expect(401);
+    await http.post('/v1/auth/login').send({ email: 'nobody@example.com', password: 'goodpass1' }).expect(401);
+    const signin = await http.post('/v1/auth/login').send({ email: 'SITA@example.com', password: 'goodpass1' }).expect(201);
+    const me = await http.get('/v1/me').set(as(signin.body.accessToken)).expect(200);
+    expect(me.body).toMatchObject({ email: 'sita@example.com', phone: null, hasPassword: true, google: false });
+    expect(me.body.googleSub).toBeUndefined();
+
+    // A browsing customer can order without a phone on the account (phone comes from the address).
+    await http.get('/v1/me/addresses').set(as(signin.body.accessToken)).expect(200);
+
+    // Changing password needs the current one.
+    await http.post('/v1/me/password').set(as(signin.body.accessToken)).send({ password: 'newpass12', current: 'nope' }).expect(401);
+    await http.post('/v1/me/password').set(as(signin.body.accessToken)).send({ password: 'newpass12', current: 'goodpass1' }).expect(201);
+    await http.post('/v1/auth/login').send({ email: 'sita@example.com', password: 'newpass12' }).expect(201);
+
+    // Cannot take another account's email through the profile.
+    const other = await login('+9779811110001');
+    await http.patch('/v1/me').set(as(other)).send({ email: 'sita@example.com' }).expect(409);
+  });
+
+  it('Google sign-in links safely and refuses bad tokens', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+    const cfg = await http.get('/v1/auth/config').expect(200);
+    expect(cfg.body.googleClientId).toBe('test-client.apps.googleusercontent.com');
+    const spy = jest.spyOn(OAuth2Client.prototype, 'verifyIdToken');
+    const asGoogle = (payload: object) => spy.mockResolvedValueOnce({ getPayload: () => payload } as never);
+
+    spy.mockRejectedValueOnce(new Error('bad signature') as never);
+    await http.post('/v1/auth/google').send({ credential: 'forged' }).expect(401);
+    asGoogle({ sub: 'g-0', email: 'unverified@gmail.com', email_verified: false });
+    await http.post('/v1/auth/google').send({ credential: 'x' }).expect(401);
+
+    // New Google account.
+    asGoogle({ sub: 'g-1', email: 'Ram@gmail.com', email_verified: true, name: 'Ram' });
+    const g1 = await http.post('/v1/auth/google').send({ credential: 'x' }).expect(201);
+    const me1 = await http.get('/v1/me').set(as(g1.body.accessToken)).expect(200);
+    expect(me1.body).toMatchObject({ email: 'ram@gmail.com', emailVerified: true, google: true, name: 'Ram' });
+    asGoogle({ sub: 'g-1', email: 'ram@gmail.com', email_verified: true });
+    const again = await http.post('/v1/auth/google').send({ credential: 'x' }).expect(201);
+    expect(again.body.user.id).toBe(me1.body.id);
+
+    // Someone registered the Google owner's email with a password first: the owner takes it over,
+    // and the squatter's password and sessions stop working.
+    const squat = await http.post('/v1/auth/register').send({ name: 'Squatter', email: 'hari@gmail.com', password: 'squatpass' }).expect(201);
+    asGoogle({ sub: 'g-2', email: 'hari@gmail.com', email_verified: true, name: 'Hari' });
+    const g2 = await http.post('/v1/auth/google').send({ credential: 'x' }).expect(201);
+    expect(g2.body.user.id).toBe(squat.body.user.id);
+    await http.post('/v1/auth/login').send({ email: 'hari@gmail.com', password: 'squatpass' }).expect(401);
+    await http.post('/v1/auth/refresh').send({ refreshToken: squat.body.refreshToken }).expect(401);
+
+    // A phone account that only typed the email keeps its phone login but loses the email.
+    const phoneUser = await login('+9779811110002');
+    await http.patch('/v1/me').set(as(phoneUser)).send({ email: 'gita@gmail.com' }).expect(200);
+    asGoogle({ sub: 'g-3', email: 'gita@gmail.com', email_verified: true });
+    const g3 = await http.post('/v1/auth/google').send({ credential: 'x' }).expect(201);
+    const phoneMe = await http.get('/v1/me').set(as(phoneUser)).expect(200);
+    expect(g3.body.user.id).not.toBe(phoneMe.body.id);
+    expect(phoneMe.body.email).toBeNull();
+
+    // Google-only account can add a password and then log in with email too.
+    await http.post('/v1/auth/login').send({ email: 'ram@gmail.com', password: 'anything1' }).expect(401);
+    await http.post('/v1/me/password').set(as(g1.body.accessToken)).send({ password: 'rampass12' }).expect(201);
+    await http.post('/v1/auth/login').send({ email: 'ram@gmail.com', password: 'rampass12' }).expect(201);
+
+    delete process.env.GOOGLE_CLIENT_ID;
+    await http.post('/v1/auth/google').send({ credential: 'x' }).expect(503);
+    spy.mockRestore();
   });
 });

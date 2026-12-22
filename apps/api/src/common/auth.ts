@@ -6,7 +6,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 
 export type Role = 'customer' | 'vendor' | 'rider' | 'admin';
-export type AuthUser = { id: number; role: Role; phone: string };
+export type AuthUser = { id: number; role: Role; phone: string | null };
 
 export const IS_PUBLIC = 'isPublic';
 export const ROLES = 'roles';

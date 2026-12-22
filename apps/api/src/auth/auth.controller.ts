@@ -1,6 +1,7 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import { Public } from '../common/auth';
 import { AuthService } from './auth.service';
 
@@ -11,6 +12,20 @@ class VerifyOtpDto {
   @IsString() @MaxLength(20) phone: string;
   @IsString() @Length(4, 6) code: string;
   @IsOptional() @IsString() @MaxLength(80) name?: string;
+}
+class RegisterDto {
+  @IsString() @MinLength(2) @MaxLength(80) name: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsEmail({}, { message: 'Enter a valid email' }) @MaxLength(120) email: string;
+  @IsString() @MinLength(8, { message: 'Password needs at least 8 characters' }) @MaxLength(72) password: string;
+}
+class EmailLoginDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsEmail({}, { message: 'Enter a valid email' }) @MaxLength(120) email: string;
+  @IsString() @MaxLength(72) password: string;
+}
+class GoogleDto {
+  @IsString() @MaxLength(4096) credential: string;
 }
 class RefreshDto {
   @IsString() refreshToken: string;
@@ -32,6 +47,29 @@ export class AuthController {
   @Post('otp/verify')
   verify(@Body() dto: VerifyOtpDto) {
     return this.auth.verifyOtp(dto.phone, dto.code, dto.name);
+  }
+
+  @Get('config')
+  config() {
+    return this.auth.config();
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('register')
+  register(@Body() dto: RegisterDto) {
+    return this.auth.register(dto.name, dto.email, dto.password);
+  }
+
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  @Post('login')
+  login(@Body() dto: EmailLoginDto) {
+    return this.auth.loginEmail(dto.email, dto.password);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('google')
+  google(@Body() dto: GoogleDto) {
+    return this.auth.google(dto.credential);
   }
 
   @Post('refresh')

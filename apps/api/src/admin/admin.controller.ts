@@ -385,7 +385,7 @@ export class AdminController {
     return this.db
       .select()
       .from(users)
-      .where(q ? sql`${users.phone} ILIKE ${'%' + q + '%'} OR ${users.name} ILIKE ${'%' + q + '%'}` : undefined)
+      .where(q ? sql`${users.phone} ILIKE ${'%' + q + '%'} OR ${users.name} ILIKE ${'%' + q + '%'} OR ${users.email} ILIKE ${'%' + q + '%'}` : undefined)
       .orderBy(desc(users.id))
       .limit(100);
   }

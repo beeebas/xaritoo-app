@@ -35,6 +35,7 @@ services:
       DATABASE_URL: postgres://superapp:${SERVICE_PASSWORD_POSTGRES}@db:5432/superapp
       JWT_SECRET: ${SERVICE_PASSWORD_64_JWT}
       JWT_EXPIRES: ${JWT_EXPIRES:-1h}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       RUN_MIGRATIONS: "true"
       SEED_ON_START: "true"
       # Sample stores so the site looks complete before real businesses join. Removing them in Admin > Settings is permanent.

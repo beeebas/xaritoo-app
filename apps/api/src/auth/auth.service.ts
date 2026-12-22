@@ -1,10 +1,11 @@
-import { BadRequestException, HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Inject, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { OAuth2Client } from 'google-auth-library';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
 import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import { DB, Database } from '../db/db.module';
-import { otps, refreshTokens, users } from '../db/schema';
+import { otps, refreshTokens, userPasswords, users } from '../db/schema';
 import { randomDigits } from '../common/money';
 import { SmsService } from './sms.service';
 import { SettingsService } from '../settings/settings.service';
@@ -21,6 +22,11 @@ export function normalizePhone(raw: string): string {
   if (/^977\d{10}$/.test(digits)) return `+${digits}`;
   throw new BadRequestException('Invalid phone number');
 }
+
+export const normalizeEmail = (raw: string) => raw.trim().toLowerCase();
+
+/** Used when no account matches, so a wrong email takes as long as a wrong password. */
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
@@ -76,6 +82,105 @@ export class AuthService {
     return { ...(await this.issueTokens(user.id, user.role, user.phone)), isNew, user };
   }
 
+  /** Google client ID for the web button, or null when Google sign-in is not set up. */
+  config() {
+    return { googleClientId: process.env.GOOGLE_CLIENT_ID || null };
+  }
+
+  async register(name: string, rawEmail: string, password: string) {
+    const email = normalizeEmail(rawEmail);
+    const [taken] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    if (taken) throw new ConflictException('An account with this email already exists. Log in instead.');
+    const hash = await bcrypt.hash(password, 10);
+    const user = await this.db.transaction(async (tx) => {
+      const [u] = await tx.insert(users).values({ name: name.trim(), email }).returning();
+      await tx.insert(userPasswords).values({ userId: u.id, hash });
+      return u;
+    }).catch((e: { code?: string }) => {
+      if (e?.code === '23505') throw new ConflictException('An account with this email already exists. Log in instead.');
+      throw e;
+    });
+    return { ...(await this.issueTokens(user.id, user.role, user.phone)), isNew: true, user };
+  }
+
+  async loginEmail(rawEmail: string, password: string) {
+    const email = normalizeEmail(rawEmail);
+    const [row] = await this.db
+      .select({ user: users, hash: userPasswords.hash })
+      .from(users)
+      .leftJoin(userPasswords, eq(userPasswords.userId, users.id))
+      .where(eq(users.email, email));
+    const ok = await bcrypt.compare(password, row?.hash ?? DUMMY_HASH);
+    if (!row || !row.hash || !ok) {
+      if (row && !row.hash && row.user.googleSub) throw new UnauthorizedException('This account uses Google. Tap Continue with Google.');
+      throw new UnauthorizedException('Wrong email or password');
+    }
+    if (row.user.blocked) throw new UnauthorizedException('Account blocked, contact support');
+    return { ...(await this.issueTokens(row.user.id, row.user.role, row.user.phone)), isNew: false, user: row.user };
+  }
+
+  /**
+   * Signs in with a Google ID token from the web button.
+   * Links to an existing account only where that cannot hand someone else's account over:
+   * same Google ID, or the same email already proved. An email-only account that never proved
+   * its email is taken over by the Google owner (its password and sessions are cancelled).
+   * A phone account that merely typed this email keeps its phone login and loses the email.
+   */
+  async google(credential: string) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) throw new ServiceUnavailableException('Google sign-in is not set up yet');
+    let p: { sub: string; email?: string; email_verified?: boolean; name?: string } | undefined;
+    try {
+      const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken: credential, audience: clientId });
+      p = ticket.getPayload() as typeof p;
+    } catch {
+      throw new UnauthorizedException('Google sign-in failed, try again');
+    }
+    if (!p?.sub || !p.email || !p.email_verified) throw new UnauthorizedException('Your Google account has no verified email');
+    const email = normalizeEmail(p.email);
+    const sub = p.sub;
+    const gName = p.name?.slice(0, 80) ?? null;
+
+    const user = await this.db.transaction(async (tx) => {
+      const [bySub] = await tx.select().from(users).where(eq(users.googleSub, sub));
+      if (bySub) return bySub;
+      const [byEmail] = await tx.select().from(users).where(eq(users.email, email));
+      if (byEmail && (byEmail.emailVerified || !byEmail.phone)) {
+        if (!byEmail.emailVerified) {
+          await tx.delete(userPasswords).where(eq(userPasswords.userId, byEmail.id));
+          await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.userId, byEmail.id), isNull(refreshTokens.revokedAt)));
+        }
+        const [u] = await tx.update(users)
+          .set({ googleSub: sub, emailVerified: true, name: byEmail.name ?? gName })
+          .where(eq(users.id, byEmail.id)).returning();
+        return u;
+      }
+      if (byEmail) await tx.update(users).set({ email: null }).where(eq(users.id, byEmail.id));
+      const [u] = await tx.insert(users).values({ name: gName, email, emailVerified: true, googleSub: sub }).returning();
+      return u;
+    });
+    if (user.blocked) throw new UnauthorizedException('Account blocked, contact support');
+    const isNew = Date.now() - new Date(user.createdAt).getTime() < 10_000;
+    return { ...(await this.issueTokens(user.id, user.role, user.phone)), isNew, user };
+  }
+
+  /** Adds or changes the password on the signed-in account. Needs the current one if there is one. */
+  async setPassword(userId: number, password: string, current?: string) {
+    const [u] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+    if (!u?.email) throw new BadRequestException('Add your email first, then set a password');
+    const [row] = await this.db.select().from(userPasswords).where(eq(userPasswords.userId, userId));
+    if (row && !(current && (await bcrypt.compare(current, row.hash)))) throw new UnauthorizedException('Current password is wrong');
+    const hash = await bcrypt.hash(password, 10);
+    await this.db.insert(userPasswords).values({ userId, hash })
+      .onConflictDoUpdate({ target: userPasswords.userId, set: { hash, updatedAt: new Date() } });
+    return { ok: true };
+  }
+
+  async hasPassword(userId: number) {
+    const [row] = await this.db.select({ id: userPasswords.userId }).from(userPasswords).where(eq(userPasswords.userId, userId));
+    return !!row;
+  }
+
   async refresh(refreshToken: string) {
     const [row] = await this.db
       .select()
@@ -97,7 +202,7 @@ export class AuthService {
   }
 
   /** Re-issues tokens after a role change (for example vendor approval). */
-  async issueTokens(userId: number, role: string, phone: string) {
+  async issueTokens(userId: number, role: string, phone: string | null) {
     const accessToken = this.jwt.sign({ sub: userId, role, phone });
     const refreshToken = randomBytes(32).toString('hex');
     await this.db.insert(refreshTokens).values({

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getTokens } from './api';
 
-export type Me = { id: number; phone: string; name: string | null; role: 'customer' | 'vendor' | 'rider' | 'admin'; walletBalance: number; loyaltyPoints: number };
+export type Me = { id: number; phone: string | null; email: string | null; emailVerified: boolean; google: boolean; hasPassword: boolean; name: string | null; role: 'customer' | 'vendor' | 'rider' | 'admin'; walletBalance: number; loyaltyPoints: number };
 
 /** Logged-in user, or null. Re-reads when tokens change. */
 export function useMe() {

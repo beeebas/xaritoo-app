@@ -83,15 +83,27 @@ export const parcelCategories = pgTable('parcel_categories', {
 
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
-  phone: varchar('phone', { length: 20 }).notNull().unique(),
+  /** Optional: accounts made with email or Google have no phone until they add one. */
+  phone: varchar('phone', { length: 20 }).unique(),
   name: text('name'),
+  /** Stored lower-case. Unique across accounts. */
   email: text('email'),
+  /** True once Google (or a future email link) has proved the person owns this email. */
+  emailVerified: boolean('email_verified').notNull().default(false),
+  googleSub: varchar('google_sub', { length: 64 }).unique('users_google_sub_uq'),
   role: userRole('role').notNull().default('customer'),
   language: varchar('language', { length: 5 }).notNull().default('en'),
   walletBalance: money('wallet_balance'),
   loyaltyPoints: integer('loyalty_points').notNull().default(0),
   blocked: boolean('blocked').notNull().default(false),
   createdAt: createdAt(),
+});
+
+/** Password hashes live apart from users so no user query can ever return one. */
+export const userPasswords = pgTable('user_passwords', {
+  userId: integer('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  hash: text('hash').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const otps = pgTable('otps', {

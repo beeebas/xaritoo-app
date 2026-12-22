@@ -67,7 +67,7 @@ export class PaymentsController {
     const [user] = await this.db.select().from(users).where(eq(users.id, u.id));
     const k = await this.gateways.khaltiInitiate({
       uuid, amountPaisa: amount, name, returnUrl: `${ret}?gw=khalti`, websiteUrl: base,
-      customer: { name: user.name, phone: user.phone },
+      customer: { name: user.name, phone: user.phone ?? undefined },
     });
     await this.db.update(payments).set({ gatewayRef: k.pidx }).where(eq(payments.uuid, uuid));
     return { gateway: 'khalti', uuid, pidx: k.pidx, paymentUrl: k.paymentUrl };

@@ -20,7 +20,7 @@ export default function BottomNav({ count, signedIn }: { count: number; signedIn
     { href: '/shop', label: 'Stores', Icon: IconStore, on: path.startsWith('/shop') || path.startsWith('/store') },
     { href: '/parcel', label: 'Parcel', Icon: IconBox, on: path.startsWith('/parcel') },
     { href: '/checkout', label: 'Cart', Icon: IconCart, on: path.startsWith('/checkout'), badge: count },
-    { href: signedIn ? '/orders' : '/login', label: signedIn ? 'Account' : 'Log in', Icon: IconUser, on: path.startsWith('/orders') || path.startsWith('/login') || path.startsWith('/wallet') },
+    { href: signedIn ? '/account' : '/login', label: signedIn ? 'Account' : 'Log in', Icon: IconUser, on: ['/account', '/orders', '/login', '/signup', '/wallet'].some((p) => path.startsWith(p)) },
   ];
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

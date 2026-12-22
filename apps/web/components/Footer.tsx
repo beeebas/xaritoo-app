@@ -22,6 +22,7 @@ const COLS: { title: string; links: { label: string; href: string | null }[] }[]
     title: 'Your account',
     links: [
       { label: 'Log in', href: '/login' },
+      { label: 'Create account', href: '/signup' },
       { label: 'My orders', href: '/orders' },
       { label: 'Wallet', href: '/wallet' },
       { label: 'Cart', href: '/checkout' },

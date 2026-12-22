@@ -95,6 +95,7 @@ export default function Header() {
 
   const count = cart?.lines.reduce((s, l) => s + l.quantity, 0) ?? 0;
   const account = [
+    { href: '/account', label: 'Account', show: !!me },
     { href: '/orders', label: 'My orders', show: !!me },
     { href: '/wallet', label: 'Wallet', show: !!me },
     { href: '/vendor', label: me?.role === 'vendor' ? 'My store' : 'Sell on Xaritoo', show: true },
@@ -120,13 +121,16 @@ export default function Header() {
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             {me ? (
-              <Link href="/orders" className="hidden items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg sm:flex">
+              <Link href="/account" className="hidden items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg sm:flex">
                 <IconUser className="h-5 w-5" /> {me.name ?? 'My account'}
               </Link>
             ) : (
-              <Link href="/login" className="hidden items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg sm:flex">
-                <IconUser className="h-5 w-5" /> Log in
-              </Link>
+              <span className="hidden items-center sm:flex">
+                <Link href="/login" className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg">
+                  <IconUser className="h-5 w-5" /> Log in
+                </Link>
+                <Link href="/signup" className="rounded-[10px] px-3 py-2 text-sm font-medium text-slate hover:bg-bg hover:text-ink">Sign up</Link>
+              </span>
             )}
             <Link href="/checkout" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg" aria-label={`Cart, ${count} items`}>
               <IconCart className="h-5 w-5" />
@@ -192,6 +196,7 @@ export default function Header() {
               )}
               <div className="pt-3 text-xs font-semibold text-slate">Your account</div>
               {!me && <Link href="/login" className="block border-b border-bg py-3 font-medium">Log in</Link>}
+              {!me && <Link href="/signup" className="block border-b border-bg py-3 font-medium">Create an account</Link>}
               {account.map((l) => (
                 <Link key={l.href} href={l.href} className="block border-b border-bg py-3 font-medium">{l.label}</Link>
               ))}

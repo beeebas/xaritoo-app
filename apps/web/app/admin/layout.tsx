@@ -51,7 +51,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="mt-6 px-5 text-xs text-slate">
-          {me.name ?? me.phone}
+          {me.name ?? me.email ?? me.phone}
           <button className="mt-1 block hover:underline" onClick={() => { setTokens(null); router.replace('/login'); }}>Log out</button>
           <Link href="/" className="mt-1 block hover:underline">Open website</Link>
         </div>
