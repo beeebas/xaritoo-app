@@ -67,13 +67,14 @@ export class CatalogController {
       .map((s) => {
         const km = roadKm(q.lat, q.lng, s.lat, s.lng);
         let deliveryFee: number | null = null;
-        try { deliveryFee = anyCity ? 0 : this.zones.deliveryFee(zone, km); } catch { deliveryFee = null; }
+        try { deliveryFee = anyCity ? null : this.zones.deliveryFee(zone, km); } catch { deliveryFee = null; }
         return {
           ...s,
           distanceKm: km,
           deliveryFee,
           deliverable: deliveryFee !== null,
-          etaMinutes: s.prepMinutes + Math.ceil(km * 4) + 5,
+          // Hotels: no delivery, so no delivery fee or time; the card shows the distance.
+          etaMinutes: anyCity ? null : s.prepMinutes + Math.ceil(km * 4) + 5,
           rating: s.ratingCount ? Math.round((s.ratingSum / s.ratingCount) * 10) / 10 : null,
           sponsored: sponsored.has(s.id) && s.isOpen,
         };

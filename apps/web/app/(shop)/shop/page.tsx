@@ -62,7 +62,7 @@ const SORTS: [Sort, string][] = [['near', 'Nearest'], ['fast', 'Fastest'], ['fee
 function arrange(list: Store[], sort: Sort, openOnly: boolean) {
   const rest = list.filter((s) => !openOnly || s.isOpen);
   const key: Record<Sort, (s: Store) => number> = {
-    near: (s) => s.distanceKm, fast: (s) => s.etaMinutes, fee: (s) => s.deliveryFee, top: (s) => -(s.rating ?? 0),
+    near: (s) => s.distanceKm, fast: (s) => s.etaMinutes ?? 0, fee: (s) => s.deliveryFee ?? 0, top: (s) => -(s.rating ?? 0),
   };
   const pinned = rest.filter((s) => s.sponsored);
   const others = rest.filter((s) => !s.sponsored).sort((a, b) => key[sort](a) - key[sort](b) || Number(b.isOpen) - Number(a.isOpen));
