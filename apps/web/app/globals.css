@@ -11,10 +11,10 @@
   --brand-deep: #e9681c;
   --brand-soft: #fff0e5;
   --brand-text: #b54708;
-  --ink: #202124;
-  --slate: #667085;
-  --bg: #f7f8fa;
-  --line: #e5e7eb;
+  --ink: #10284a;
+  --slate: #56657c;
+  --bg: #f1f3f6;
+  --line: #dfe3e9;
   --success: #16865b;
   --warning: #b7791f;
   --error: #dc4545;
@@ -35,7 +35,9 @@
 }
 
 @theme inline {
-  --font-sans: "Inter", Arial, sans-serif;
+  --font-sans: "Mukta", "Noto Sans Devanagari", Arial, sans-serif;
+  --font-display: "Anek Latin", "Anek Devanagari", "Mukta", sans-serif;
+  --color-crimson: #c8102e;
   --color-brand: var(--brand);
   --color-brand-deep: var(--brand-deep);
   --color-brand-soft: var(--brand-soft);
@@ -53,9 +55,11 @@
   --color-leaf: var(--success);
 }
 
-html { font-family: "Inter", Arial, sans-serif; }
+html { font-family: "Mukta", "Noto Sans Devanagari", Arial, sans-serif; font-size: 17px; }
+.display { font-family: "Anek Latin", "Anek Devanagari", sans-serif; font-stretch: 80%; letter-spacing: -0.01em; }
+.display-ne { font-family: "Anek Devanagari", sans-serif; font-stretch: 78%; }
 body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
-[lang="ne"], .font-nepali, .deva { font-family: "Noto Sans Devanagari", Mangal, sans-serif; }
+[lang="ne"], .font-nepali, .deva { font-family: "Mukta", "Noto Sans Devanagari", Mangal, sans-serif; }
 
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 
@@ -80,7 +84,7 @@ body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antiali
   .btn-primary { background: var(--brand); color: var(--ink); }
   .btn-primary:hover { background: var(--brand-deep); }
   .btn-ink { background: var(--ink); color: #fff; }
-  .btn-ink:hover { background: #3a3b3f; }
+  .btn-ink:hover { background: #1c3b66; }
   .btn-secondary, .btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
   .btn-secondary:hover, .btn-ghost:hover { border-color: #c9cdd4; background: #fbfbfc; }
   .btn-danger { background: var(--error); color: #fff; }

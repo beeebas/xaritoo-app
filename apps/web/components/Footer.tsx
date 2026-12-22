@@ -51,8 +51,8 @@ export default function Footer() {
           <div className="flex items-center gap-3">
             <Logo className="h-12 w-12" />
             <div>
-              <div className="text-lg font-bold">{name}</div>
-              <div className="text-slate">Everything you need. One platform.</div>
+              <div className="display text-[28px] font-bold leading-none">{name}</div>
+              <div lang="ne" className="mt-1 text-slate">सबै कुरा, एउटै ठाउँमा</div>
             </div>
           </div>
           <p className="mt-5 max-w-sm leading-relaxed text-slate">
@@ -66,7 +66,7 @@ export default function Footer() {
         </div>
         {COLS.map((c) => (
           <div key={c.title}>
-            <h2 className="font-semibold">{c.title}</h2>
+            <h2 className="display text-[20px] font-bold">{c.title}</h2>
             <ul className="mt-4 space-y-3">
               {c.links.map((l) => (
                 <li key={l.label}>

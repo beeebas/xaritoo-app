@@ -33,9 +33,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..100,500..800&family=Anek+Devanagari:wdth,wght@75..100,600..800&family=Mukta:wght@400;500;600;700&display=swap"
         />
-        <meta name="theme-color" content="#FA812F" />
+        <meta name="theme-color" content="#10284A" />
         <script dangerouslySetInnerHTML={{ __html: `window.__API__=${JSON.stringify(apiUrl)};` }} />
       </head>
       <body>{children}</body>

@@ -111,7 +111,7 @@ export default function Header() {
         <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-3 lg:gap-6 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Xaritoo home">
             {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-10 w-10 rounded-full" /> : <Logo className="h-10 w-10" />}
-            <span className="hidden text-lg font-bold tracking-tight sm:block">{biz?.name ?? 'Xaritoo'}</span>
+            <span className="display hidden text-[26px] font-bold leading-none sm:block">{biz?.name ?? 'Xaritoo'}</span>
           </Link>
 
           <Link
@@ -174,7 +174,7 @@ export default function Header() {
                 <Link
                   key={n.label}
                   href={n.href}
-                  className={`border-b-2 px-3 py-3 font-medium ${isActive(n.href) && n.href !== '/shop?module=food' && n.href !== '/shop?module=grocery' ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}
+                  className={`border-b-2 px-3 py-3 text-[15px] font-semibold ${isActive(n.href) && n.href !== '/shop?module=food' && n.href !== '/shop?module=grocery' ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}
                 >
                   {n.label}
                 </Link>

@@ -8,8 +8,8 @@ import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
 import {
-  IconArrow, IconBag, IconBasket, IconBike, IconBowl, IconBox, IconBuilding, IconPill, IconPin,
-  IconShield, IconStore, IconTag, IconTool, IconTruck, IconWallet,
+  IconArrow, IconBag, IconBasket, IconBike, IconBowl, IconBuilding, IconPin,
+  IconShield, IconStore, IconTool, IconTruck, IconWallet,
 } from '@/components/icons';
 import { api } from '@/lib/api';
 import { CITIES, saveLocation, useLocation } from '@/lib/hooks';
@@ -27,15 +27,6 @@ const ECOSYSTEM: { icon: Ico; title: string; text: string; href: string | null }
   { icon: IconBuilding, title: 'Business', text: 'Wholesale and bulk buying', href: null },
 ];
 
-const CATEGORIES: { icon: Ico; label: string; href: string | null }[] = [
-  { icon: IconBowl, label: 'Food', href: '/shop?module=food' },
-  { icon: IconBasket, label: 'Grocery and mart', href: '/shop?module=grocery' },
-  { icon: IconBag, label: 'Shopping', href: '/shop?module=ecommerce' },
-  { icon: IconBox, label: 'Parcel', href: '/parcel' },
-  { icon: IconPill, label: 'Pharmacy', href: null },
-  { icon: IconTag, label: 'Deals', href: null },
-];
-
 const SERVICES = ['Electricians', 'Plumbers', 'Home cleaning', 'AC and appliance repair', 'Computer support', 'Home tuition', 'Beauty and salon', 'Moving and shifting', 'Pest control', 'Photography', 'Event management', 'Interior design'];
 
 const TRUST: { icon: Ico; title: string; text: string }[] = [
@@ -49,7 +40,7 @@ function SectionHead({ title, sub, action }: { title: string; sub?: string; acti
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="text-[22px] font-bold tracking-tight md:text-[26px]">{title}</h2>
+        <h2 className="display text-[30px] font-bold leading-none md:text-[40px]">{title}</h2>
         {sub && <p className="mt-1 text-slate">{sub}</p>}
       </div>
       {action}
@@ -148,15 +139,9 @@ function NearbyStores() {
 
 export default function Home() {
   const router = useRouter();
-  const [city, setCity] = useState(CITIES[0].line);
-  const [gpsError, setGpsError] = useState<string | null>(null);
+    const [gpsError, setGpsError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
-  const start = () => {
-    const c = CITIES.find((x) => x.line === city);
-    if (c) saveLocation(c);
-    router.push('/shop');
-  };
   const useGps = () => {
     if (!navigator.geolocation) return setGpsError('This browser cannot share your location. Choose your city instead.');
     setLocating(true);
@@ -175,57 +160,53 @@ export default function Home() {
 
       <main>
         {/* Hero */}
-        <section className="border-b border-line bg-white">
-          <div className="mx-auto grid max-w-[1440px] items-center gap-12 px-4 py-12 lg:grid-cols-[1fr_1.05fr] lg:px-8 lg:py-20">
-            <div>
-              <p lang="ne" className="text-lg font-semibold text-brand-text">सबै कुरा, एउटै ठाउँमा</p>
-              <h1 className="mt-2 text-[36px] font-extrabold leading-[1.08] tracking-[-0.025em] md:text-[56px]">
-                Everything you need.<br />One platform.
-              </h1>
-              <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-slate">
-                Shop from local stores, order food and groceries, or send a parcel across town. Delivered by riders from your own city.
-              </p>
+        <section className="bg-white">
+          <div className="mx-auto max-w-[1440px] px-4 pb-14 pt-12 lg:px-8 lg:pb-20 lg:pt-16">
+            <h1>
+              <span lang="ne" className="display-ne block text-[60px] font-extrabold leading-[0.95] text-ink sm:text-[96px] lg:text-[144px]">सबै कुरा, एउटै ठाउँमा</span>
+              <span className="display mt-5 block max-w-[30ch] text-[24px] font-semibold leading-[1.15] text-ink md:text-[32px]">
+                Food, groceries, shopping and parcels from shops in your own city, brought by riders who live there.
+              </span>
+            </h1>
 
-              <div className="mt-8 max-w-xl rounded-[14px] border border-line bg-white p-2 shadow-[var(--shadow-card)]">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <label className="flex flex-1 items-center gap-2 rounded-[10px] bg-bg px-3">
-                    <IconPin className="h-5 w-5 shrink-0 text-brand-text" />
-                    <span className="sr-only">Your city</span>
-                    <select className="h-12 w-full cursor-pointer bg-transparent text-[15px] font-medium outline-none" value={city} onChange={(e) => setCity(e.target.value)}>
-                      {CITIES.map((c) => <option key={c.line}>{c.line}</option>)}
-                    </select>
-                  </label>
-                  <button className="btn-primary h-12 px-6 text-[15px]" onClick={start}>Start shopping</button>
-                </div>
+            <div className="mt-12 grid gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
+              <div>
+                <h2 className="text-[15px] font-semibold text-slate">Where should we deliver?</h2>
+                <ul className="mt-3 flex flex-wrap gap-x-1 gap-y-1">
+                  {CITIES.map((c) => (
+                    <li key={c.line}>
+                      <button
+                        className="display rounded-[6px] px-2 py-0.5 text-[30px] font-bold leading-tight text-ink transition-colors hover:bg-brand md:text-[38px]"
+                        onClick={() => { saveLocation(c); router.push('/shop'); }}
+                      >
+                        {c.line}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button className="mt-4 inline-flex items-center gap-2 text-[15px] font-semibold text-brand-text underline-offset-4 hover:underline disabled:opacity-60" onClick={useGps} disabled={locating}>
+                  <IconPin className="h-5 w-5" />
+                  {locating ? 'Finding your location…' : 'Use my current location'}
+                </button>
+                {gpsError && <p role="alert" className="mt-2 text-sm text-error">{gpsError}</p>}
               </div>
-              <button className="mt-3 text-sm font-medium text-slate underline-offset-4 hover:text-ink hover:underline disabled:opacity-60" onClick={useGps} disabled={locating}>
-                {locating ? 'Finding your location…' : 'Use my current location'}
-              </button>
-              {gpsError && <p role="alert" className="mt-2 text-sm text-error">{gpsError}</p>}
-            </div>
 
-            <div className="rounded-[20px] bg-brand-soft p-3 sm:p-4">
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <ul className="border-t-2 border-ink">
                 {ECOSYSTEM.map((e) => {
-                  const body = (
+                  const row = (
                     <>
-                      <div className="flex items-start justify-between">
-                        <span className={`flex h-11 w-11 items-center justify-center rounded-[10px] ${e.href ? 'bg-brand text-ink' : 'bg-bg text-slate'}`}>
-                          <e.icon className="h-6 w-6" />
-                        </span>
-                        {!e.href && <span className="soon">Soon</span>}
-                      </div>
-                      <div className="mt-6 font-semibold">{e.title}</div>
-                      <p className="mt-1 text-[13px] leading-snug text-slate">{e.text}</p>
+                      <span className="display w-32 shrink-0 text-[26px] font-bold leading-none">{e.title}</span>
+                      <span className="flex-1 text-[15px] leading-snug text-slate">{e.text}</span>
+                      {e.href
+                        ? <IconArrow className="h-5 w-5 shrink-0 text-ink transition-transform group-hover:translate-x-1" />
+                        : <span className="soon shrink-0">Soon</span>}
                     </>
                   );
                   return (
-                    <li key={e.title}>
-                      {e.href ? (
-                        <Link href={e.href} className="block h-full rounded-[14px] bg-white p-4 transition-shadow hover:shadow-[var(--shadow-popover)]">{body}</Link>
-                      ) : (
-                        <div className="h-full rounded-[14px] bg-white/70 p-4" aria-disabled="true">{body}</div>
-                      )}
+                    <li key={e.title} className="border-b border-line">
+                      {e.href
+                        ? <Link href={e.href} className="group flex items-center gap-4 px-1 py-4 hover:bg-brand-soft">{row}</Link>
+                        : <div className="flex items-center gap-4 px-1 py-4 text-slate/80" aria-disabled="true">{row}</div>}
                     </li>
                   );
                 })}
@@ -234,49 +215,25 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Category shortcuts */}
-        <section className="mx-auto mt-12 max-w-[1440px] px-4 lg:px-8" aria-label="Categories">
-          <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-            {CATEGORIES.map((c) => {
-              const inner = (
-                <>
-                  <span className={`flex h-14 w-14 items-center justify-center rounded-[14px] ${c.href ? 'bg-white text-ink shadow-[var(--shadow-card)]' : 'bg-bg text-slate'}`}>
-                    <c.icon className="h-7 w-7" />
-                  </span>
-                  <span className="text-center text-sm font-medium leading-tight">{c.label}</span>
-                  {!c.href && <span className="soon">Soon</span>}
-                </>
-              );
-              return (
-                <li key={c.label}>
-                  {c.href
-                    ? <Link href={c.href} className="flex flex-col items-center gap-2 rounded-[14px] p-2 hover:bg-white">{inner}</Link>
-                    : <div className="flex flex-col items-center gap-2 p-2 text-slate" aria-disabled="true">{inner}</div>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
         <NearbyStores />
 
         <NearbyItems />
 
         {/* Delivery */}
         <section className="mx-auto mt-16 max-w-[1440px] px-4 lg:px-8">
-          <div className="grid items-center gap-8 rounded-[20px] bg-ink p-8 text-white md:grid-cols-[1.4fr_1fr] md:p-12">
+          <div className="grid items-center gap-10 rounded-[6px] bg-ink p-8 text-white md:grid-cols-[1.3fr_1fr] md:p-14">
             <div>
-              <h2 className="text-[26px] font-bold tracking-tight md:text-[32px]">Send a parcel across town</h2>
+              <h2 className="display text-[38px] font-bold leading-none md:text-[56px]">Send a parcel across town</h2>
               <p className="mt-3 max-w-[50ch] text-white/75">
                 A rider picks up from your door and drops off at the address you choose. Pickup and drop-off are confirmed with one-time codes, and you can follow the rider live.
               </p>
               <Link href="/parcel" className="btn-primary mt-6">Book a delivery</Link>
             </div>
-            <ol className="space-y-4 text-sm">
+            <ol className="space-y-5 border-l border-white/20 pl-6">
               {['Enter pickup and drop-off', 'See the price before you book', 'Track the rider until delivery'].map((t, i) => (
                 <li key={t} className="flex items-center gap-4">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand font-bold text-ink">{i + 1}</span>
-                  <span className="text-white/90">{t}</span>
+                  <span className="display w-10 shrink-0 text-[44px] font-bold leading-none text-brand">{i + 1}</span>
+                  <span className="text-[17px] text-white/90">{t}</span>
                 </li>
               ))}
             </ol>
@@ -288,47 +245,43 @@ export default function Home() {
           <SectionHead title="Local services" sub="Book trusted professionals near you. This marketplace is being built now." action={<span className="soon">Coming soon</span>} />
           <ul className="mt-6 flex flex-wrap gap-2">
             {SERVICES.map((s) => (
-              <li key={s} className="rounded-full border border-line bg-white px-4 py-2 text-sm text-slate">{s}</li>
+              <li key={s} className="rounded-[6px] border border-line bg-white px-4 py-2 text-[15px] text-ink">{s}</li>
             ))}
           </ul>
         </section>
 
         {/* Partners and business */}
-        <section className="mx-auto mt-16 grid max-w-[1440px] gap-4 px-4 md:grid-cols-3 lg:px-8">
-          <div className="flex flex-col rounded-[14px] border border-line bg-white p-6">
-            <IconStore className="h-8 w-8 text-brand-text" />
-            <h2 className="mt-4 text-lg font-bold">Your business, growing with Xaritoo</h2>
-            <p className="mb-5 mt-2 text-sm leading-relaxed text-slate">Restaurants, marts and shops get new customers, a live order screen and payouts to their bank.</p>
-            <Link href="/vendor" className="btn-primary mt-auto self-start">Sell on Xaritoo</Link>
+        <section className="mx-auto mt-16 max-w-[1440px] px-4 lg:px-8">
+          <div className="grid overflow-hidden rounded-[6px] md:grid-cols-2">
+            <div className="flex flex-col bg-brand p-8 md:p-12">
+              <h2 className="display text-[36px] font-bold leading-none text-ink md:text-[48px]">Sell on Xaritoo</h2>
+              <p className="mb-8 mt-4 max-w-[42ch] text-[17px] leading-relaxed text-ink/85">Restaurants, marts and shops reach new customers, take orders on a live screen and get paid to their bank.</p>
+              <Link href="/vendor" className="btn-ink mt-auto self-start px-6 py-3 text-[15px]">List your store</Link>
+            </div>
+            <div className="flex flex-col border border-line bg-white p-8 md:p-12">
+              <h2 className="display text-[36px] font-bold leading-none md:text-[48px]">Ride and earn</h2>
+              <p className="mb-8 mt-4 max-w-[42ch] text-[17px] leading-relaxed text-slate">Choose your own hours, take deliveries near home and keep most of every delivery fee.</p>
+              <Link href="/rider" className="btn-secondary mt-auto self-start px-6 py-3 text-[15px]">Become a rider</Link>
+            </div>
           </div>
-          <div className="flex flex-col rounded-[14px] border border-line bg-white p-6">
-            <IconBike className="h-8 w-8 text-brand-text" />
-            <h2 className="mt-4 text-lg font-bold">Ride and earn</h2>
-            <p className="mb-5 mt-2 text-sm leading-relaxed text-slate">Choose your own hours, take deliveries near home and keep most of every delivery fee.</p>
-            <Link href="/rider" className="btn-secondary mt-auto self-start">Become a rider</Link>
-          </div>
-          <div className="flex flex-col rounded-[14px] border border-line bg-bg p-6">
-            <div className="flex items-start justify-between"><IconBuilding className="h-8 w-8 text-slate" /><span className="soon">Coming soon</span></div>
-            <h2 className="mt-4 text-lg font-bold">Xaritoo Business</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate">Wholesale catalogs, bulk pricing and requests for quotation for retailers and companies.</p>
-          </div>
+          <p className="mt-4 text-[15px] text-slate"><b className="text-ink">Xaritoo Business</b> for wholesale catalogs, bulk pricing and quotations is coming soon.</p>
         </section>
 
         {/* Trust */}
         <section className="mx-auto mt-16 max-w-[1440px] px-4 lg:px-8" aria-labelledby="trust">
           <h2 id="trust" className="sr-only">Why order with Xaritoo</h2>
-          <ul className="grid gap-6 rounded-[14px] border border-line bg-white p-6 sm:grid-cols-2 lg:grid-cols-4 lg:p-8">
+          <ul className="grid gap-y-8 border-y border-line py-10 sm:grid-cols-2 lg:grid-cols-4">
             {TRUST.map((t) => (
-              <li key={t.title} className="flex gap-3">
+              <li key={t.title} className="flex gap-3 px-0 lg:border-l lg:border-line lg:px-6 lg:first:border-l-0 lg:first:pl-0">
                 <t.icon className="h-6 w-6 shrink-0 text-brand-text" />
                 <div>
-                  <div className="font-semibold">{t.title}</div>
+                  <div className="display text-[22px] font-bold leading-tight">{t.title}</div>
                   <p className="mt-1 text-sm leading-relaxed text-slate">{t.text}</p>
                 </div>
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-center text-sm text-slate">
+          <p className="mt-4 text-sm text-slate">
             Android and iPhone apps are in development. Until then, xaritoo.com works in any phone browser.
           </p>
         </section>
