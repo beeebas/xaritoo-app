@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HeartButton } from '@/lib/favorites';
+import ItemReviews, { ReviewPage, Stars } from '@/components/ItemReviews';
+import { TrackView } from '@/lib/recent';
 import { notFound, permanentRedirect } from 'next/navigation';
 import BuyBox from '@/components/BuyBox';
 import ProductCard, { ProductHit } from '@/components/ProductCard';
@@ -12,7 +14,7 @@ type Details = { brand?: string; unit?: string; origin?: string; highlights?: st
 type ItemPage = {
   id: number; name: string; description: string | null; imageUrl: string | null; price: number; discountPrice: number | null;
   variations: { name: string; price: number }[]; addons: { name: string; price: number }[]; stock: number | null; isVeg: boolean | null;
-  details: Details;
+  details: Details; ratingSum?: number; ratingCount?: number;
   store: { id: number; name: string; address: string; isOpen: boolean; isDemo?: boolean; prepMinutes: number; rating: number | null; ratingCount: number; logoUrl: string | null };
   module: { slug: string; name: string; kind?: string } | null;
   category: { id: number; name: string } | null;
@@ -58,6 +60,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   const d = i.details ?? {};
   const url = `${SITE}${itemPath(i)}`;
+  const rv = await serverApi<ReviewPage>(`/items/${i.id}/reviews`).catch(() => null);
+  const rating = rv?.summary.count ? rv.summary : null;
   const inStock = i.store.isOpen && (i.stock === null || i.stock > 0);
   const offers = i.variations.length
     ? { '@type': 'AggregateOffer', priceCurrency: 'NPR', lowPrice: rupees(Math.min(...i.variations.map((v) => v.price))), highPrice: rupees(Math.max(...i.variations.map((v) => v.price))), offerCount: i.variations.length, availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url }
@@ -71,6 +75,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       countryOfOrigin: d.origin ? 'NP' : undefined,
       additionalProperty: d.specs?.map((s) => ({ '@type': 'PropertyValue', name: s.label, value: s.value })),
       offers,
+      // Only real, visible customer reviews; never shown for products nobody has rated.
+      aggregateRating: rating ? { '@type': 'AggregateRating', ratingValue: rating.avg, reviewCount: rating.count, bestRating: 5, worstRating: 1 } : undefined,
+      review: rating ? rv!.reviews.slice(0, 5).map((r) => ({
+        '@type': 'Review', author: { '@type': 'Person', name: r.name }, datePublished: r.createdAt.slice(0, 10),
+        reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5 }, reviewBody: r.comment ?? undefined,
+      })) : undefined,
     },
     {
       '@context': 'https://schema.org', '@type': 'BreadcrumbList',
@@ -118,6 +128,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <HeartButton kind="item" id={i.id} name={i.name} className="shrink-0 border border-line shadow-none" />
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
+            {rating && <a href="#reviews" className="flex items-center gap-1.5 hover:underline"><Stars value={rating.avg ?? 0} size="text-sm" /><b className="text-ink">{rating.avg}</b> ({rating.count})</a>}
             {d.unit && <span>{d.unit}</span>}
             {i.store.rating !== null && <span><span className="text-brand">★</span> {i.store.rating} store rating</span>}
             <span>Sold by <Link href={`/store/${i.store.id}`} className="font-semibold text-ink hover:underline">{i.store.name}</Link></span>
@@ -167,6 +178,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </section>
+
+      {rv && <ItemReviews itemId={i.id} first={rv} />}
+      <TrackView item={{ id: i.id, storeId: i.store.id, storeName: i.store.name, storeOpen: i.store.isOpen, name: i.name, imageUrl: i.imageUrl, price: i.price, discountPrice: i.discountPrice, variations: i.variations, ratingSum: i.ratingSum, ratingCount: i.ratingCount }} />
 
       {i.related.length > 0 && (
         <section className="mt-4 rounded-2xl bg-white p-3 lg:p-5">

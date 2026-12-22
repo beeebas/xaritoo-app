@@ -19,7 +19,7 @@ export default function BottomNav({ count, signedIn }: { count: number; signedIn
     { href: '/', label: 'Home', Icon: IconHome, on: path === '/' },
     { href: '/shop', label: 'Stores', Icon: IconStore, on: path.startsWith('/shop') || path.startsWith('/store') },
     { href: '/parcel', label: 'Parcel', Icon: IconBox, on: path.startsWith('/parcel') },
-    { href: '/checkout', label: 'Cart', Icon: IconCart, on: path.startsWith('/checkout'), badge: count },
+    { href: '/cart', label: 'Cart', Icon: IconCart, on: path.startsWith('/cart') || path.startsWith('/checkout'), badge: count },
     { href: signedIn ? '/account' : '/login', label: signedIn ? 'Account' : 'Log in', Icon: IconUser, on: ['/account', '/orders', '/login', '/signup', '/wallet'].some((p) => path.startsWith(p)) },
   ];
   return (

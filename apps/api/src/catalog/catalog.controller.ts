@@ -1,11 +1,11 @@
 import { Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsLatitude, IsLongitude, IsOptional, IsString, MaxLength } from 'class-validator';
-import { and, asc, eq, gt, ilike, inArray, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { Public } from '../common/auth';
 import { roadKm } from '../common/geo';
 import { DB, Database } from '../db/db.module';
-import { categories, items, modules, promotions, stores } from '../db/schema';
+import { categories, itemReviews, items, modules, promotions, stores, users } from '../db/schema';
 import { ZonesService } from '../zones/zones.service';
 
 class StoreQuery {
@@ -97,6 +97,35 @@ export class CatalogController {
       .orderBy(asc(items.id));
     const [mod] = await this.db.select({ slug: modules.slug, name: modules.name, kind: modules.kind }).from(modules).where(eq(modules.id, store.moduleId));
     return { ...store, module: mod ?? null, categories: cats, items: its };
+  }
+
+  /**
+   * Visible reviews for a product, newest first, 10 a page, with the star breakdown.
+   * Names are shortened to first name and last initial.
+   */
+  @Get('items/:id/reviews')
+  async reviews(@Param('id', ParseIntPipe) id: number, @Query('page') pageRaw?: string) {
+    const page = Math.max(0, Math.min(100, Number(pageRaw) || 0));
+    const visible = and(eq(itemReviews.itemId, id), eq(itemReviews.hidden, false));
+    const counts = await this.db.select({ rating: itemReviews.rating, n: sql<number>`count(*)::int` }).from(itemReviews).where(visible).groupBy(itemReviews.rating);
+    const stars = [5, 4, 3, 2, 1].map((r) => counts.find((c) => c.rating === r)?.n ?? 0);
+    const count = stars.reduce((a, b) => a + b, 0);
+    const avg = count ? Math.round((counts.reduce((t, c) => t + c.rating * c.n, 0) / count) * 10) / 10 : null;
+    const rows = await this.db.select({
+      id: itemReviews.id, rating: itemReviews.rating, comment: itemReviews.comment, variation: itemReviews.variation,
+      createdAt: itemReviews.createdAt, name: users.name,
+    }).from(itemReviews).innerJoin(users, eq(users.id, itemReviews.userId)).where(visible)
+      .orderBy(desc(itemReviews.id)).limit(10).offset(page * 10);
+    const short = (n: string | null) => {
+      const parts = (n ?? '').trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return 'Xaritoo customer';
+      return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+    };
+    return {
+      summary: { avg, count, stars },
+      reviews: rows.map(({ name, ...r }) => ({ ...r, name: short(name), verified: true })),
+      more: (page + 1) * 10 < count,
+    };
   }
 
   /** One product with its store, section and other items from the same store, for the product page. */

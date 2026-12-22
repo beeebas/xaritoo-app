@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { addToCart, useCart } from '@/lib/cart';
+import { addToCart } from '@/lib/cart';
 import { money } from '@/lib/format';
 
 type Opt = { name: string; price: number };
@@ -18,7 +18,6 @@ export default function BuyBox({ item, store, kind }: Props) {
   const minQty = item.details?.minQty ?? 1;
   const booking = kind === 'booking';
   const router = useRouter();
-  const cart = useCart();
   const [variation, setVariation] = useState(item.variations[0]?.name);
   const [addons, setAddons] = useState<string[]>([]);
   const [qty, setQty] = useState(item.details?.minQty ?? 1);
@@ -28,7 +27,6 @@ export default function BuyBox({ item, store, kind }: Props) {
   const base = variation ? item.variations.find((v) => v.name === variation)!.price : item.discountPrice ?? item.price;
   const unit = base + addons.reduce((s, n) => s + (item.addons.find((a) => a.name === n)?.price ?? 0), 0);
   const off = !item.variations.length && item.discountPrice !== null && item.discountPrice < item.price ? Math.round((1 - item.discountPrice / item.price) * 100) : 0;
-  const otherStore = cart && cart.storeId !== store.id && cart.lines.length > 0;
   const blocked = !store.isOpen || soldOut;
 
   const add = () => {
@@ -98,15 +96,12 @@ export default function BuyBox({ item, store, kind }: Props) {
         {item.stock !== null && item.stock > 0 && item.stock <= 5 && <span className="text-sm font-semibold text-warning">Only {item.stock} left</span>}
       </div>
 
-      {otherStore && !blocked && (
-        <p className="mt-4 rounded-lg bg-bg px-3 py-2 text-sm text-slate">Your cart has items from {cart!.storeName}. Adding this starts a new cart from {store.name}.</p>
-      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         <button className="btn-secondary h-12 rounded-full text-[15px]" disabled={blocked} onClick={add}>
           {soldOut ? 'Sold out' : !store.isOpen ? (booking ? 'Not taking bookings' : 'Store closed') : added ? 'Added to cart' : 'Add to cart'}
         </button>
-        <button className="btn-primary h-12 rounded-full text-[15px]" disabled={blocked} onClick={() => { add(); router.push('/checkout'); }}>
+        <button className="btn-primary h-12 rounded-full text-[15px]" disabled={blocked} onClick={() => { add(); router.push(`/checkout?stores=${store.id}`); }}>
           {booking ? 'Book now' : 'Buy now'}
         </button>
       </div>

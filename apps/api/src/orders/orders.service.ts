@@ -5,7 +5,7 @@ import { and, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { DB, Database, Tx } from '../db/db.module';
 import {
   countries, coupons, items, modules, orderItems, orders, orderStatusLogs, parcelCategories,
-  ParcelDetails, reviews, riders, stores, users, zones as zonesTable,
+  ParcelDetails, reviews, itemReviews, riders, stores, users, zones as zonesTable,
 } from '../db/schema';
 import { bp, orderCode, randomDigits } from '../common/money';
 import { roadKm } from '../common/geo';
@@ -590,6 +590,21 @@ export class OrdersService {
         riderRating: order.riderId ? input.riderRating ?? null : null,
         comment: input.comment ?? null,
       }).returning();
+      // Product ratings: only for items that were in this order, once each.
+      if (input.items?.length) {
+        const lines = await tx.select({ itemId: orderItems.itemId, variation: orderItems.variation }).from(orderItems).where(eq(orderItems.orderId, orderId));
+        const inOrder = new Map(lines.map((l) => [l.itemId, l.variation]));
+        const seen = new Set<number>();
+        for (const it of input.items) {
+          if (!inOrder.has(it.itemId)) throw new BadRequestException('You can only review items from this order');
+          if (seen.has(it.itemId)) continue;
+          seen.add(it.itemId);
+          await tx.insert(itemReviews).values({
+            orderId, itemId: it.itemId, userId, rating: it.rating, comment: it.comment?.trim() || null, variation: inOrder.get(it.itemId) ?? null,
+          });
+          await tx.update(items).set({ ratingSum: sql`${items.ratingSum} + ${it.rating}`, ratingCount: sql`${items.ratingCount} + 1` }).where(eq(items.id, it.itemId));
+        }
+      }
       if (order.storeId && input.storeRating) {
         await tx.update(stores).set({
           ratingSum: sql`${stores.ratingSum} + ${input.storeRating}`,

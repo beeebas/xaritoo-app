@@ -10,6 +10,7 @@ import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from 
 import { api } from '@/lib/api';
 import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, deepen, inkOn, moduleHref, useHome } from '@/lib/content';
 import { useLocation } from '@/lib/hooks';
+import { clearViewed, useViewed } from '@/lib/recent';
 import type { StoreCard as Store } from '@/lib/types';
 
 type Hits = { items: ProductHit[]; stores: { id: number; moduleId: number }[] };
@@ -394,6 +395,21 @@ function Tiles({ data }: { data: HomeData | null }) {
   );
 }
 
+/** Products this visitor opened lately, kept only in their browser. */
+function RecentlyViewed() {
+  const viewed = useViewed();
+  const [hidden, setHidden] = useState(false);
+  if (hidden || viewed.length < 2) return null;
+  return (
+    <Panel s={{ id: 'viewed', kind: 'products', title: 'Recently viewed', active: true }}
+      action={<button className="text-sm font-semibold text-slate hover:text-ink" onClick={() => { clearViewed(); setHidden(true); }}>Clear</button>}>
+      <ul className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1">
+        {viewed.slice(0, 12).map((p) => <li key={p.id} className="w-[42%] shrink-0 snap-start sm:w-[28%] lg:w-[15.5%]"><ProductCard p={p} /></li>)}
+      </ul>
+    </Panel>
+  );
+}
+
 function Trust() {
   return (
     <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
@@ -436,7 +452,7 @@ export default function Home() {
         {sections.map((s) => {
           switch (s.kind) {
             case 'hero': return <Hero key={s.id} data={data} hits={hits} />;
-            case 'modules': return <Modules key={s.id} s={s} data={data} />;
+            case 'modules': return <div key={s.id}><Modules s={s} data={data} /><RecentlyViewed /></div>;
             case 'flash': return <Flash key={s.id} s={s} />;
             case 'offers': return <Offers key={s.id} s={s} hits={hits} data={data} />;
             case 'stores': return <Stores key={s.id} s={s} />;

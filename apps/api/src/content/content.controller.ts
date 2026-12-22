@@ -11,7 +11,7 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { Public, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { coupons, items, modules, promotions, stores } from '../db/schema';
+import { coupons, itemReviews, items, modules, promotions, stores, users } from '../db/schema';
 import { HomeLayout, SECTION_KINDS, SectionKind, SettingsService } from '../settings/settings.service';
 import { ZonesService } from '../zones/zones.service';
 
@@ -58,6 +58,9 @@ class AnnouncementDto {
 class HomeDto {
   @ValidateNested() @Type(() => AnnouncementDto) announcement: AnnouncementDto;
   @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => SectionDto) sections: SectionDto[];
+}
+class HideDto {
+  @IsBoolean() hidden: boolean;
 }
 class ViewsDto {
   @IsArray() @ArrayMaxSize(30) @IsInt({ each: true }) ids: number[];
@@ -189,6 +192,36 @@ export class ContentController {
   }
 
   // ---------- Admin ----------
+
+  /** Latest product reviews for moderation. */
+  @Roles('admin')
+  @Get('admin/reviews')
+  async adminReviews(@Query('hidden') hidden?: string) {
+    return this.db.select({
+      id: itemReviews.id, rating: itemReviews.rating, comment: itemReviews.comment, hidden: itemReviews.hidden, createdAt: itemReviews.createdAt,
+      item: items.name, itemId: items.id, store: stores.name, customer: users.name, orderId: itemReviews.orderId,
+    }).from(itemReviews).innerJoin(items, eq(items.id, itemReviews.itemId)).innerJoin(stores, eq(stores.id, items.storeId))
+      .innerJoin(users, eq(users.id, itemReviews.userId))
+      .where(hidden === 'true' ? eq(itemReviews.hidden, true) : hidden === 'false' ? eq(itemReviews.hidden, false) : undefined)
+      .orderBy(desc(itemReviews.id)).limit(200);
+  }
+
+  /** Hiding a review takes it off the product page and out of the product's rating; showing it puts it back. */
+  @Roles('admin')
+  @Patch('admin/reviews/:id')
+  async moderate(@Param('id', ParseIntPipe) id: number, @Body() dto: HideDto) {
+    return this.db.transaction(async (tx) => {
+      const [r] = await tx.select().from(itemReviews).where(eq(itemReviews.id, id));
+      if (!r) throw new NotFoundException();
+      if (r.hidden === dto.hidden) return r;
+      const sign = dto.hidden ? -1 : 1;
+      await tx.update(items).set({
+        ratingSum: sql`${items.ratingSum} + ${sign * r.rating}`, ratingCount: sql`${items.ratingCount} + ${sign}`,
+      }).where(eq(items.id, r.itemId));
+      const [u] = await tx.update(itemReviews).set({ hidden: dto.hidden }).where(eq(itemReviews.id, id)).returning();
+      return u;
+    });
+  }
 
   @Roles('admin')
   @Get('admin/home')

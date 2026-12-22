@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
-import { useCart } from '@/lib/cart';
+import { bagCount, useBags } from '@/lib/cart';
 import { useLocation, useMe } from '@/lib/hooks';
 import { money } from '@/lib/format';
 import { itemPath } from '@/lib/slug';
@@ -225,7 +225,7 @@ function SearchBox({ className = '' }: { className?: string }) {
 export default function Header() {
   const NAV = useNav();
   const { me } = useMe();
-  const cart = useCart();
+  const bags = useBags();
     const pathname = usePathname();
   const [biz, setBiz] = useState<PublicSettings['business'] | null>(null);
   const [open, setOpen] = useState(false);
@@ -240,7 +240,7 @@ export default function Header() {
   }, []);
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  const count = cart?.lines.reduce((s, l) => s + l.quantity, 0) ?? 0;
+  const count = bagCount(bags);
   const account = [
     { href: '/account', label: 'Account', show: !!me },
     { href: '/orders', label: 'My orders', show: !!me },
@@ -279,7 +279,7 @@ export default function Header() {
                 <Link href="/signup" className="rounded-[10px] px-3 py-2 text-sm font-medium text-slate hover:bg-bg hover:text-ink">Sign up</Link>
               </span>
             )}
-            <Link href="/checkout" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg" aria-label={`Cart, ${count} items`}>
+            <Link href="/cart" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg" aria-label={`Cart, ${count} items`}>
               <IconCart className="h-5 w-5" />
               <span className="hidden sm:inline">Cart</span>
               {count > 0 && (

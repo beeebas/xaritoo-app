@@ -59,7 +59,14 @@ export class ParcelQuoteInput extends ParcelOrderInput {
   @IsOptional() @IsIn(['sender', 'receiver']) declare payer: 'sender' | 'receiver';
 }
 
+export class ItemReviewInput {
+  @IsInt() itemId: number;
+  @IsInt() @Min(1) @Max(5) rating: number;
+  @IsOptional() @IsString() @MaxLength(500) comment?: string;
+}
+
 export class ReviewInput {
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ItemReviewInput) items?: ItemReviewInput[];
   @IsOptional() @IsInt() @Min(1) @Max(5) storeRating?: number;
   @IsOptional() @IsInt() @Min(1) @Max(5) riderRating?: number;
   @IsOptional() @IsString() @MaxLength(500) comment?: string;

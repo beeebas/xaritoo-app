@@ -1,7 +1,7 @@
 'use client';
 
 import { api } from './api';
-import { writeCart, type CartLine } from './cart';
+import { putBag, type CartLine } from './cart';
 
 type PastLine = { itemId: number; name: string; variation: string | null; addons: { name: string; price: number }[]; quantity: number };
 type StoreItem = { id: number; name: string; price: number; discountPrice: number | null; stock: number | null; variations: { name: string; price: number }[]; addons: { name: string; price: number }[] };
@@ -36,6 +36,6 @@ export async function reorder(order: { storeId: number | null; items: PastLine[]
     });
   }
   if (!lines.length) throw new Error('None of these items are available right now');
-  writeCart({ storeId: store.id, storeName: store.name, lines });
+  putBag({ storeId: store.id, storeName: store.name, lines });
   return { missing, storeOpen: store.isOpen };
 }

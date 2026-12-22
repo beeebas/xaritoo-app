@@ -223,7 +223,24 @@ describe('Phase 1 flows', () => {
     const cokeStock = (await pool.query('SELECT stock FROM items WHERE id=$1', [cokeId])).rows[0].stock;
     expect(cokeStock).toBe(1);
 
-    await http.post(`/v1/orders/${order.id}/review`).set(as(customerT)).send({ storeRating: 5, riderRating: 4 }).expect(201);
+    // A product not in this order cannot be reviewed through it.
+    await http.post(`/v1/orders/${order.id}/review`).set(as(customerT)).send({ storeRating: 5, items: [{ itemId: 999999, rating: 5 }] }).expect(400);
+    await http.post(`/v1/orders/${order.id}/review`).set(as(customerT))
+      .send({ storeRating: 5, riderRating: 4, items: [{ itemId: momoId, rating: 4, comment: 'Juicy and hot' }, { itemId: momoId, rating: 1 }] }).expect(201);
+    const rv = await http.get(`/v1/items/${momoId}/reviews`).expect(200);
+    expect(rv.body.summary).toMatchObject({ count: 1, avg: 4, stars: [0, 1, 0, 0, 0] });
+    expect(rv.body.reviews[0]).toMatchObject({ rating: 4, comment: 'Juicy and hot', verified: true });
+    expect(rv.body.reviews[0].userId).toBeUndefined();
+    expect((await http.get(`/v1/items/${momoId}`).expect(200)).body).toMatchObject({ ratingSum: 4, ratingCount: 1 });
+    // Admin hides it: off the page and out of the rating, and back again.
+    const list = await http.get('/v1/admin/reviews').set(as(adminT)).expect(200);
+    await http.patch(`/v1/admin/reviews/${list.body[0].id}`).set(as(customerT)).send({ hidden: true }).expect(403);
+    await http.patch(`/v1/admin/reviews/${list.body[0].id}`).set(as(adminT)).send({ hidden: true }).expect(200);
+    await http.patch(`/v1/admin/reviews/${list.body[0].id}`).set(as(adminT)).send({ hidden: true }).expect(200); // twice changes nothing
+    expect((await http.get(`/v1/items/${momoId}/reviews`).expect(200)).body.summary.count).toBe(0);
+    expect((await http.get(`/v1/items/${momoId}`).expect(200)).body).toMatchObject({ ratingSum: 0, ratingCount: 0 });
+    await http.patch(`/v1/admin/reviews/${list.body[0].id}`).set(as(adminT)).send({ hidden: false }).expect(200);
+    expect((await http.get(`/v1/items/${momoId}`).expect(200)).body).toMatchObject({ ratingSum: 4, ratingCount: 1 });
     await http.post(`/v1/orders/${order.id}/review`).set(as(customerT)).send({ storeRating: 5 }).expect(400);
 
     await http.post(`/v1/admin/riders/${riderId}/cash-deposit`).set(as(adminT)).send({ amount: order.total }).expect(201);

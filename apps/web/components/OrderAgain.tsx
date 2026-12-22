@@ -19,8 +19,9 @@ export default function OrderAgain({ orderId, compact }: { orderId: number; comp
     try {
       const o = await api<{ storeId: number | null; items: { itemId: number; name: string; variation: string | null; addons: { name: string; price: number }[]; quantity: number }[] }>(`/orders/${orderId}`);
       const r = await reorder(o);
+      const only = `stores=${o.storeId}`;
       const notes = [r.missing.length ? `Not available now: ${r.missing.join(', ')}` : '', r.storeOpen ? '' : 'The store is closed right now'].filter(Boolean).join('. ');
-      router.push(notes ? `/checkout?note=${encodeURIComponent(notes)}` : '/checkout');
+      router.push(notes ? `/checkout?${only}&note=${encodeURIComponent(notes)}` : `/checkout?${only}`);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Could not add these items');
       setBusy(false);

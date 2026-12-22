@@ -114,3 +114,10 @@ body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antiali
 .prose-x ul { list-style: disc; padding-left: 1.25rem; }
 .prose-x ul li + li { margin-top: .35rem; }
 .prose-x a { color: var(--brand-text); font-weight: 600; }
+
+/* Receipts and other printouts: only the page content, on white. */
+@media print {
+  header, footer, nav, .no-print, [role="dialog"] { display: none !important; }
+  body { background: #fff !important; padding: 0 !important; }
+  main { padding: 0 !important; }
+}

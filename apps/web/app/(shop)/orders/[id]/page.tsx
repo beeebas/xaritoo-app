@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { ErrorNote, Spinner, Status, useAction } from '@/components/ui';
@@ -17,7 +18,7 @@ type Detail = {
   subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number;
   dropLine: string; dropLat: number; dropLng: number; pickupLat: number; pickupLng: number;
   deliveryOtp?: string; pickupOtp?: string | null; cancelReason: string | null; rated: boolean; scheduledFor?: string | null; prescriptionUrl?: string | null;
-  items: { id: number; name: string; variation: string | null; quantity: number; lineTotal: number }[];
+  items: { id: number; itemId: number; name: string; variation: string | null; quantity: number; lineTotal: number }[];
   timeline: { id: number; status: string; createdAt: string; note: string | null }[];
   rider: { name: string | null; phone: string; vehicleNumber: string | null; lat: number | null; lng: number | null } | null;
 };
@@ -56,6 +57,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const { data, error, reload } = useApi<Detail>(`/orders/${id}`);
   const [rider, setRider] = useState<{ lat: number; lng: number } | null>(null);
   const [rating, setRating] = useState({ store: 5, rider: 5, comment: '' });
+  const [itemStars, setItemStars] = useState<Record<number, number>>({});
+  const [itemNotes, setItemNotes] = useState<Record<number, string>>({});
   const a = useAction();
 
   useEffect(() => {
@@ -142,6 +145,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           {data.discount > 0 && <div className="flex justify-between text-emerald-700"><span>Discount</span><span>−{money(data.discount)}</span></div>}
           <div className="flex justify-between border-t pt-2 font-bold"><span>Total</span><span>{money(data.total)}</span></div>
           <div className="text-xs text-slate">{paymentLine(data.paymentMethod, data.paymentStatus)}</div>
+          {data.type === 'goods' && <Link href={`/orders/${data.id}/receipt`} className="inline-block pt-1 text-sm font-semibold text-brand-text hover:underline">View receipt</Link>}
         </div>
         <div className="card text-sm">
           <h2 className="mb-2 font-bold">History</h2>
@@ -158,11 +162,19 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         {data.status === 'delivered' && !data.rated && (
           <div className="card space-y-2 text-sm">
             <b>Rate this order</b>
+            {data.type === 'goods' && <p className="text-xs text-slate">Tap the stars for each item. Your product reviews help other customers.</p>}
+            {data.type === 'goods' && [...new Map(data.items.map((it) => [it.itemId, it])).values()].map((it) => (
+              <div key={it.itemId} className="space-y-1.5 rounded-lg bg-bg p-2.5">
+                <Stars label={it.name.replace(/ \(.*\)$/, '')} value={itemStars[it.itemId] ?? 0} onChange={(n) => setItemStars({ ...itemStars, [it.itemId]: n })} />
+                {!!itemStars[it.itemId] && <input className="input bg-white" placeholder="What did you think? (optional, others will see this)" maxLength={500} value={itemNotes[it.itemId] ?? ''} onChange={(e) => setItemNotes({ ...itemNotes, [it.itemId]: e.target.value })} />}
+              </div>
+            ))}
             {data.type === 'goods' && <Stars label="Store" value={rating.store} onChange={(n) => setRating({ ...rating, store: n })} />}
-            <Stars label="Rider" value={rating.rider} onChange={(n) => setRating({ ...rating, rider: n })} />
+            {data.rider && <Stars label="Rider" value={rating.rider} onChange={(n) => setRating({ ...rating, rider: n })} />}
             <input className="input" placeholder="Anything to add? (optional)" maxLength={500} value={rating.comment} onChange={(e) => setRating({ ...rating, comment: e.target.value })} />
             <button className="btn-primary" onClick={() => a.run(async () => {
-              await api(`/orders/${id}/review`, { body: { storeRating: data.type === 'goods' ? rating.store : undefined, riderRating: rating.rider, comment: rating.comment || undefined } });
+              const itemsBody = Object.entries(itemStars).filter(([, r]) => r > 0).map(([itemId, r]) => ({ itemId: Number(itemId), rating: r, comment: itemNotes[Number(itemId)]?.trim() || undefined }));
+              await api(`/orders/${id}/review`, { body: { storeRating: data.type === 'goods' ? rating.store : undefined, riderRating: data.rider ? rating.rider : undefined, comment: rating.comment || undefined, items: itemsBody.length ? itemsBody : undefined } });
               reload();
             })}>Send</button>
           </div>

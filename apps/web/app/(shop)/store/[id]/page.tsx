@@ -5,7 +5,7 @@ import { HeartButton } from '@/lib/favorites';
 import { use, useEffect, useMemo, useState } from 'react';
 import { IconCart, IconClose, IconPin, IconSearch, IconStore } from '@/components/icons';
 import { ErrorNote } from '@/components/ui';
-import { addToCart, setQty, useCart } from '@/lib/cart';
+import { addToCart, setQty, useBags } from '@/lib/cart';
 import { itemPath } from '@/lib/slug';
 import { useApi } from '@/lib/hooks';
 import { money } from '@/lib/format';
@@ -168,7 +168,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
 export default function StorePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data, error } = useApi<StoreDetail>(`/stores/${id}`);
-  const cart = useCart();
+  const bags = useBags();
   const [q, setQ] = useState('');
   const [options, setOptions] = useState<Item | null>(null);
 
@@ -192,7 +192,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
     );
   }
 
-  const mine = cart?.storeId === data.id ? cart : null;
+  const mine = bags.find((b) => b.storeId === data.id) ?? null;
   const count = mine?.lines.reduce((s, l) => s + l.quantity, 0) ?? 0;
   const subtotal = mine?.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0) ?? 0;
   const rating = data.ratingCount ? Math.round((data.ratingSum / data.ratingCount) * 10) / 10 : null;
@@ -274,16 +274,16 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
                   <li key={l.key} className="text-sm">
                     <div className="flex justify-between gap-2"><span className="flex-1">{l.name}</span><span className="font-medium">{money(l.unitPrice * l.quantity)}</span></div>
                     <div className="mt-1.5 flex items-center rounded-[8px] border border-line w-fit">
-                      <button className="h-7 w-7" onClick={() => setQty(l.key, l.quantity - 1)} aria-label={`Remove one ${l.name}`}>−</button>
+                      <button className="h-7 w-7" onClick={() => setQty(data.id, l.key, l.quantity - 1)} aria-label={`Remove one ${l.name}`}>−</button>
                       <span className="w-6 text-center">{l.quantity}</span>
-                      <button className="h-7 w-7" onClick={() => setQty(l.key, l.quantity + 1)} aria-label={`Add one ${l.name}`}>+</button>
+                      <button className="h-7 w-7" onClick={() => setQty(data.id, l.key, l.quantity + 1)} aria-label={`Add one ${l.name}`}>+</button>
                     </div>
                   </li>
                 ))}
               </ul>
               <div className="mt-4 flex justify-between border-t border-line pt-3 font-semibold"><span>Subtotal</span><span>{money(subtotal)}</span></div>
               {belowMin && <p className="mt-2 text-xs text-warning">Add {money(data.minOrder - subtotal)} more to reach the minimum order.</p>}
-              <Link href="/checkout" className={`btn-primary mt-4 w-full ${belowMin ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={belowMin}>Go to checkout</Link>
+              <Link href={`/checkout?stores=${data.id}`} className={`btn-primary mt-4 w-full ${belowMin ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={belowMin}>Go to checkout</Link>
             </>
           )}
         </aside>
@@ -291,7 +291,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
 
       {/* Mobile cart bar */}
       {mine && count > 0 && (
-        <Link href="/checkout" className="fixed inset-x-3 bottom-[calc(70px+env(safe-area-inset-bottom))] z-30 flex items-center justify-between rounded-2xl bg-brand px-5 py-3.5 text-ink shadow-[0_10px_30px_rgba(250,129,47,.45)] lg:hidden">
+        <Link href="/cart" className="fixed inset-x-3 bottom-[calc(70px+env(safe-area-inset-bottom))] z-30 flex items-center justify-between rounded-2xl bg-brand px-5 py-3.5 text-ink shadow-[0_10px_30px_rgba(250,129,47,.45)] lg:hidden">
           <span className="text-sm">{count} {count === 1 ? 'item' : 'items'}, <b>{money(subtotal)}</b></span>
           <span className="font-bold">View cart</span>
         </Link>

@@ -218,6 +218,9 @@ export const items = pgTable('items', {
   stock: integer('stock'), // null means unlimited (restaurants)
   isVeg: boolean('is_veg'),
   available: boolean('available').notNull().default(true),
+  /** Totals of visible product reviews, kept in step when a review is added or hidden. */
+  ratingSum: integer('rating_sum').notNull().default(0),
+  ratingCount: integer('rating_count').notNull().default(0),
   createdAt: createdAt(),
 }, (t) => [index('items_store_idx').on(t.storeId)]);
 
@@ -404,6 +407,19 @@ export const reviews = pgTable('reviews', {
   comment: text('comment'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('review_order_uq').on(t.orderId)]);
+
+/** A customer's rating of one product from a delivered order. Admin can hide one. */
+export const itemReviews = pgTable('item_reviews', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => orders.id),
+  itemId: integer('item_id').notNull().references(() => items.id),
+  userId: integer('user_id').notNull().references(() => users.id),
+  rating: integer('rating').notNull(),
+  comment: text('comment'),
+  variation: text('variation'),
+  hidden: boolean('hidden').notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('item_review_uq').on(t.orderId, t.itemId), index('item_reviews_item_idx').on(t.itemId)]);
 
 export const settings = pgTable('settings', {
   key: varchar('key', { length: 80 }).primaryKey(),
