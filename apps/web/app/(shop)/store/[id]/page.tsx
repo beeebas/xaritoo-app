@@ -9,7 +9,7 @@ import { ErrorNote } from '@/components/ui';
 import { addToCart, setQty, useBags } from '@/lib/cart';
 import { itemPath } from '@/lib/slug';
 import { useApi } from '@/lib/hooks';
-import { money, thumb } from '@/lib/format';
+import { money, thumb, priceText } from '@/lib/format';
 import type { Item } from '@/lib/types';
 
 type StoreDetail = {
@@ -139,7 +139,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
-          <b className="text-[16px] text-brand-text">{fromPrice === 0 ? 'Price after visit' : money(fromPrice)}</b>
+          <b className="text-[16px] text-brand-text">{priceText(fromPrice, item.details)}</b>
           {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
         </div>
         {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
@@ -212,10 +212,10 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
             {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <Cover name={data.name} size="sm" />}
           </div>
           <div className="min-w-0 flex-1 pt-3">
-            <div className="flex items-center gap-3"><h1 className="text-[26px] font-bold tracking-tight">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
+            <div className="flex items-start gap-3"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-[26px]">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate"><IconPin className="h-4 w-4" />{data.address}</p>
           </div>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-sm">
+          <dl className="flex w-full flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3 text-sm sm:w-auto sm:border-0">
             <div><dt className="text-slate">Status</dt><dd className={`font-semibold ${data.isOpen ? 'text-success' : 'text-error'}`}>{data.isOpen ? 'Open now' : 'Closed'}</dd></div>
             {data.module?.kind === 'booking'
               ? <div><dt className="text-slate">Visits</dt><dd className="font-semibold">7 am to 8 pm</dd></div>

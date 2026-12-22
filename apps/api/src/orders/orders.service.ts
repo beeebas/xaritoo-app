@@ -38,8 +38,13 @@ export class OrdersService {
     const [store] = await tx.select().from(stores).where(eq(stores.id, input.storeId));
     if (!store || store.status !== 'approved') throw new NotFoundException('Store not found');
     if (!store.isOpen) throw new BadRequestException('Store is closed right now');
-    const zone = await this.zones.requireZone(input.drop.lat, input.drop.lng, tx);
-    if (zone.id !== store.zoneId) {
+    const [storeMod] = await tx.select().from(modules).where(eq(modules.id, store.moduleId));
+    // Hotels: guests come from anywhere, so the hotel's own city is used, not the customer's address.
+    const isStay = storeMod?.slug === 'stays';
+    const zone = isStay
+      ? (await tx.select().from(zonesTable).where(eq(zonesTable.id, store.zoneId)))[0]
+      : await this.zones.requireZone(input.drop.lat, input.drop.lng, tx);
+    if (!isStay && zone.id !== store.zoneId) {
       const [home] = await tx.select({ city: zonesTable.city }).from(zonesTable).where(eq(zonesTable.id, store.zoneId));
       throw new BadRequestException(`This store is in ${home?.city ?? 'another city'} and does not deliver to ${zone.city}. Remove it, or choose an address in ${home?.city ?? 'its city'}.`);
     }
@@ -97,7 +102,7 @@ export class OrdersService {
       if (t > Date.now() + 30 * 86_400_000) throw new BadRequestException('Bookings open up to 30 days ahead');
       const npt = new Date(t + 345 * 60_000);
       const minutes = npt.getUTCHours() * 60 + npt.getUTCMinutes();
-      if (minutes < 7 * 60 || minutes > 20 * 60) throw new BadRequestException('Visits can be booked between 7 am and 8 pm');
+      if (minutes < 7 * 60 || minutes > 20 * 60) throw new BadRequestException(isStay ? 'Choose a check-in time between 7 am and 8 pm' : 'Visits can be booked between 7 am and 8 pm');
       scheduledFor = input.scheduledFor;
     }
 
@@ -119,7 +124,7 @@ export class OrdersService {
     const vat = await this.includedVat(tx, zone, subtotal);
 
     return {
-      store, zone, lines, km, scheduledFor, rxItems, isBooking: mod?.kind === 'booking',
+      store, zone, lines, km, scheduledFor, rxItems, isBooking: mod?.kind === 'booking', isStay,
       prescriptionUrl: rxItems.length ? input.prescriptionUrl ?? null : null,
       summary: {
         subtotal, packagingFee, deliveryFee, tip, discount, vat, total,

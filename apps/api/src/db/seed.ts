@@ -20,6 +20,7 @@ export const LAUNCH_ZONES = [
   { name: 'Dharan', city: 'Dharan', polygon: rect(26.78, 87.25, 26.84, 87.31) },
   { name: 'Damak', city: 'Damak', polygon: rect(26.64, 87.67, 26.69, 87.73) },
   { name: 'Birtamod', city: 'Birtamod', polygon: rect(26.62, 87.96, 26.67, 88.01) },
+  { name: 'Biratchowk', city: 'Biratchowk', polygon: rect(26.64, 87.34, 26.7, 87.42) },
   { name: 'Butwal', city: 'Butwal', polygon: rect(27.66, 83.42, 27.73, 83.5) },
   { name: 'Bhairahawa', city: 'Siddharthanagar', polygon: rect(27.48, 83.42, 27.53, 83.48) },
 ];
@@ -32,10 +33,11 @@ const MODULES = [
   { slug: 'pharmacy', name: 'Pharmacy', kind: 'goods', defaultCommissionBp: 1000, sortOrder: 5, active: true, icon: 'pill', color: '#E0F2F1', tagline: 'Medicines and health products from licensed pharmacies', comingSoon: true },
   { slug: 'services', name: 'Services', kind: 'booking', defaultCommissionBp: 1500, sortOrder: 6, active: true, icon: 'tool', color: '#FFF4CC', tagline: 'Plumbers, electricians, cleaners and tutors', comingSoon: true },
   { slug: 'wholesale', name: 'Wholesale', kind: 'goods', defaultCommissionBp: 800, sortOrder: 7, active: true, icon: 'building', color: '#ECEFF3', tagline: 'Buy in bulk for your shop or salon', comingSoon: true },
+  { slug: 'stays', name: 'Hotels', kind: 'booking', defaultCommissionBp: 1000, sortOrder: 8, active: true, icon: 'building', color: '#E4ECF7', tagline: 'Rooms and event halls from local hotels' },
 ];
 
 /** Every module is switched on per city; the module's own Live switch in admin decides whether customers see it. */
-const PHASE1_ZONE_MODULES = ['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale'];
+const PHASE1_ZONE_MODULES = ['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale', 'stays'];
 
 const PARCEL_CATEGORIES = [
   { name: 'Documents', baseFee: 6000, perKmFee: 1200, maxWeightKg: 2 },

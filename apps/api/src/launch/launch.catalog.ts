@@ -15,8 +15,19 @@ import type { ItemDetails } from '../db/schema';
 export const LAUNCH_OWNER_EMAIL = (process.env.LAUNCH_OWNER_EMAIL ?? 'tophimalnp@gmail.com').toLowerCase();
 export const LAUNCH_VERSION = 'v1';
 
-type Item = { name: string; description: string; price: number; details?: ItemDetails };
-export type LaunchStore = { key: string; name: string; module: string; prepMinutes: number; menu: { category: string; items: Item[] }[] };
+type Item = { name: string; description: string; price: number; image?: string; details?: ItemDetails };
+/**
+ * owner 'brand': the launch owner's account (tophimalnp@gmail.com), one copy per city.
+ * owner 'admin': a local business that agreed to be listed; Xaritoo runs the listing and passes
+ * orders on by phone, so it stays with the platform admin and sits only in its own city.
+ */
+export type LaunchStore = {
+  key: string; name: string; module: string; prepMinutes: number; menu: { category: string; items: Item[] }[];
+  owner?: 'brand' | 'admin'; city?: string; address?: string; phone?: string; lat?: number; lng?: number;
+};
+const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=75`;
+/** Price 0 means the business confirms the price in the order chat before it sends anything. */
+const inChat = 'The shop confirms the price in the order chat before sending. Pay only once you agree.';
 
 const tophimal = (unit: string, highlights: string[]): ItemDetails => ({ brand: 'Tophimal', unit, origin: 'Tophimal Professional', highlights });
 const mamaearth = (unit: string, highlights: string[]): ItemDetails => ({ brand: 'Mamaearth', unit, highlights });
@@ -98,6 +109,56 @@ export const LAUNCH_STORES: LaunchStore[] = [
         { name: 'Plumber visit, price agreed after inspection', price: 0,
           description: 'A plumber comes to see the job first. Describe the problem in the order chat; the price depends on the work and you agree it before any work starts.',
           details: { durationMin: 60, highlights: ['No fixed price: it depends on the work', 'Agree the price in the chat first', 'Leaks, taps, toilets and pipes'] } },
+      ] },
+    ],
+  },
+  // Local businesses in Biratchowk that agreed to be listed (details from their Google Business profiles, December 2026).
+  {
+    key: 'dajubhai', name: 'Daju Bhai Collection', module: 'ecommerce', prepMinutes: 30, owner: 'admin', city: 'Biratchowk',
+    address: 'Koshi Haraicha, Biratchowk, Morang', phone: '+9779705974087', lat: 26.6683809, lng: 87.3824734,
+    menu: [
+      { category: 'Shoes and sandals', items: [
+        { name: 'Shoes for men and women', price: 0, image: photo('1600269452121-4f2416e55c28'),
+          description: `Casual shoes, sneakers and formal shoes. Write your size and the style you want in the order chat. ${inChat}`,
+          details: { highlights: ['Men and women', 'Tell your size in the chat', 'Price confirmed before delivery'] } },
+        { name: 'Sandals and slippers', price: 0,
+          description: `Everyday sandals and slippers for the family. ${inChat}`,
+          details: { highlights: ['Men, women and kids', 'Price confirmed before delivery'] } },
+      ] },
+      { category: 'Clothes', items: [
+        { name: 'Clothes for men and women', price: 0, image: photo('1581655353564-df123a1eb820'),
+          description: `T-shirts, shirts, trousers and seasonal wear. Share size and colour in the chat. ${inChat}`,
+          details: { highlights: ['Tell size and colour in the chat', 'Price confirmed before delivery'] } },
+      ] },
+    ],
+  },
+  {
+    key: 'abcollection', name: 'AB collection', module: 'ecommerce', prepMinutes: 30, owner: 'admin', city: 'Biratchowk',
+    address: 'Koshi Haraicha, Biratchowk, Morang', phone: '+9779817013104', lat: 26.6684867, lng: 87.3821604,
+    menu: [
+      { category: 'Clothes', items: [
+        { name: "Women's clothing", price: 0, image: photo('1583743814966-8936f5b7be1a'),
+          description: `Kurtas, tops, dresses and winter wear. Share size and colour in the chat. ${inChat}`,
+          details: { highlights: ['Tell size and colour in the chat', 'Price confirmed before delivery'] } },
+        { name: "Men's clothing", price: 0,
+          description: `Shirts, T-shirts, trousers and jackets. ${inChat}`,
+          details: { highlights: ['Tell size and colour in the chat', 'Price confirmed before delivery'] } },
+      ] },
+    ],
+  },
+  {
+    key: 'nepalirika', name: 'Nepalirika Hotel', module: 'stays', prepMinutes: 60, owner: 'admin', city: 'Biratchowk',
+    address: 'Sundarharaincha-9, Biratchowk, Morang', phone: '+9779802761000', lat: 26.6642894, lng: 87.3805141,
+    menu: [
+      { category: 'Rooms', items: [
+        { name: 'Room stay, per night', price: 0,
+          description: 'Book your check-in day. Set the quantity to the number of nights and say how many guests in the chat; the hotel confirms the room and the rate before you arrive. Check-in 2 pm, check-out 12 noon.',
+          details: { durationMin: 1320, highlights: ['3-star hotel with 135 rooms', 'Check-in 2 pm, check-out 12 noon', 'Rate confirmed by the hotel in the chat'] } },
+      ] },
+      { category: 'Events', items: [
+        { name: 'Wedding, party or conference hall enquiry', price: 0,
+          description: 'Tell the hotel the date, the number of guests and what you need in the chat. They reply with options and prices.',
+          details: { durationMin: 60, highlights: ['Venues for weddings and conferences', 'Catering available', 'Quote given in the chat'] } },
       ] },
     ],
   },

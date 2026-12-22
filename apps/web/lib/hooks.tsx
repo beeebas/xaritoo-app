@@ -97,6 +97,7 @@ export const CITIES: Loc[] = [
   { line: 'Dharan', lat: 26.8125, lng: 87.2833 },
   { line: 'Damak', lat: 26.6614, lng: 87.6996 },
   { line: 'Birtamod', lat: 26.6439, lng: 87.9897 },
+  { line: 'Biratchowk', lat: 26.6666, lng: 87.3800 },
   { line: 'Butwal', lat: 27.7006, lng: 83.4484 },
   { line: 'Bhairahawa', lat: 27.5065, lng: 83.4517 },
 ];

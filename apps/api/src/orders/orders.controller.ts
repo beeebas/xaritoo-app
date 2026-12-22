@@ -14,6 +14,7 @@ export class OrdersController {
     return {
       storeId: q.store.id,
       isBooking: q.isBooking,
+      isStay: q.isStay,
       needsPrescription: q.rxItems,
       lines: q.lines.map((l) => ({
         itemId: l.item.id, name: l.item.name, variation: l.variation, addons: l.addons,

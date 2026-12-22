@@ -75,7 +75,7 @@ describe('Phase 1 flows', () => {
     await http.get('/health').expect(200);
     const z = await http.get('/v1/zones/resolve').query(KTM).expect(200);
     expect(z.body.zone.city).toBe('Kathmandu');
-    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toEqual(['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale']);
+    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toEqual(['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale', 'stays']);
     const outside = await http.get('/v1/zones/resolve').query({ lat: 28.2, lng: 84.0 }).expect(200);
     expect(outside.body.zone).toBeNull();
     const butwal = await http.get('/v1/zones/resolve').query({ lat: 27.7, lng: 83.46 }).expect(200);
@@ -709,7 +709,7 @@ describe('Phase 1 flows', () => {
     const launch = app.get(LaunchService);
     const made = await launch.ensure(); // no owner account yet: the admin holds them
     const zones = Number((await pool.query('SELECT count(*) n FROM zones WHERE active')).rows[0].n);
-    expect(made).toEqual({ status: 'created', stores: zones * 2 });
+    expect(made).toEqual({ status: 'created', stores: zones * 2 + 3 }); // brand stores in every city + 3 Biratchowk businesses
     expect((await launch.ensure()).status).toBe('done');
     expect(await launch.handOver()).toBe('waiting');
     const adminHeld = Number((await pool.query("SELECT count(*) n FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.role = 'admin' AND (s.slug LIKE 'tophimal-%' OR s.slug LIKE 'homeservices-%')")).rows[0].n);
@@ -717,6 +717,17 @@ describe('Phase 1 flows', () => {
     await http.post('/v1/auth/register').send({ name: 'Tophimal Nepal', email: 'TophimalNP@gmail.com', password: 'goodpass1' }).expect(201);
     expect(await launch.handOver()).toBe('moved');
     expect(await launch.handOver()).toBe('done');
+    const partners = (await pool.query("SELECT s.name, s.phone, u.role FROM stores s JOIN users u ON u.id = s.owner_id WHERE s.slug LIKE 'dajubhai-%' OR s.slug LIKE 'abcollection-%' OR s.slug LIKE 'nepalirika-%' ORDER BY s.name")).rows;
+    expect(partners.map((r: { name: string }) => r.name)).toEqual(['AB collection', 'Daju Bhai Collection', 'Nepalirika Hotel']);
+    expect(partners.every((r: { role: string; phone: string }) => r.role === 'admin' && r.phone?.startsWith('+977'))).toBe(true);
+    // A guest at home in Kathmandu can book the Biratchowk hotel; hotels list in every city.
+    const hotels = (await http.get('/v1/stores').query({ ...KTM, module: 'stays' }).expect(200)).body;
+    expect(hotels.map((h: { name: string }) => h.name)).toContain('Nepalirika Hotel');
+    const hotel = hotels.find((h: { name: string }) => h.name === 'Nepalirika Hotel');
+    const room = (await http.get(`/v1/stores/${hotel.id}`).expect(200)).body.items.find((i: { name: string }) => /Room stay/.test(i.name));
+    const checkIn = new Date(Date.now() + 2 * 86_400_000); checkIn.setUTCHours(8, 15, 0, 0); // 2 pm Nepal time
+    const q = await http.post('/v1/orders/quote').set(as(customerT)).send({ storeId: hotel.id, drop: HOME, items: [{ itemId: room.id, quantity: 2 }], scheduledFor: checkIn.toISOString() }).expect(201);
+    expect(q.body).toMatchObject({ isStay: true, isBooking: true });
     const owner = (await pool.query("SELECT role FROM users WHERE email = 'tophimalnp@gmail.com'")).rows[0];
     expect(owner.role).toBe('vendor');
     const found = await http.get('/v1/search').query({ ...KTM, q: 'Fairy Skin' }).expect(200);

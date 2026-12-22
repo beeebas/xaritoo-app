@@ -6,7 +6,7 @@ import { CITIES, saveLocation } from './hooks';
 /** Nepal's provinces and districts. `cities` are the delivery cities Xaritoo serves in that district. */
 export const NEPAL: { province: string; districts: { name: string; cities: string[] }[] }[] = [
   { province: 'Koshi', districts: [
-    { name: 'Morang', cities: ['Biratnagar'] }, { name: 'Sunsari', cities: ['Itahari', 'Dharan'] }, { name: 'Jhapa', cities: ['Damak', 'Birtamod'] },
+    { name: 'Morang', cities: ['Biratnagar', 'Biratchowk'] }, { name: 'Sunsari', cities: ['Itahari', 'Dharan'] }, { name: 'Jhapa', cities: ['Damak', 'Birtamod'] },
     { name: 'Bhojpur', cities: [] }, { name: 'Dhankuta', cities: [] }, { name: 'Ilam', cities: [] }, { name: 'Khotang', cities: [] },
     { name: 'Okhaldhunga', cities: [] }, { name: 'Panchthar', cities: [] }, { name: 'Sankhuwasabha', cities: [] }, { name: 'Solukhumbu', cities: [] },
     { name: 'Taplejung', cities: [] }, { name: 'Terhathum', cities: [] }, { name: 'Udayapur', cities: [] },

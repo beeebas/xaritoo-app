@@ -49,14 +49,17 @@ export class CatalogController {
     const zone = await this.zones.requireZone(q.lat, q.lng);
     const live = await this.liveModuleIds();
     if (!live.length) return [];
-    const conds = [eq(stores.zoneId, zone.id), eq(stores.status, 'approved'), inArray(stores.moduleId, live)];
+    const conds = [eq(stores.status, 'approved'), inArray(stores.moduleId, live)];
     let moduleId: number | undefined;
+    let anyCity = false;
     if (q.module) {
       const [m] = await this.db.select().from(modules).where(eq(modules.slug, q.module));
       if (!m || !m.active) return [];
       moduleId = m.id;
       conds.push(eq(stores.moduleId, m.id));
+      anyCity = m.slug === 'stays'; // hotels are listed for every city, nearest first
     }
+    if (!anyCity) conds.push(eq(stores.zoneId, zone.id));
     const sponsored = await this.sponsoredStoreIds(moduleId);
     if (q.q) conds.push(ilike(stores.name, `%${q.q}%`));
     const rows = await this.db.select(publicStore).from(stores).where(and(...conds));
@@ -64,7 +67,7 @@ export class CatalogController {
       .map((s) => {
         const km = roadKm(q.lat, q.lng, s.lat, s.lng);
         let deliveryFee: number | null = null;
-        try { deliveryFee = this.zones.deliveryFee(zone, km); } catch { deliveryFee = null; }
+        try { deliveryFee = anyCity ? 0 : this.zones.deliveryFee(zone, km); } catch { deliveryFee = null; }
         return {
           ...s,
           distanceKm: km,
@@ -75,7 +78,7 @@ export class CatalogController {
           sponsored: sponsored.has(s.id) && s.isOpen,
         };
       })
-      .filter((s) => s.deliverable)
+      .filter((s) => anyCity || s.deliverable)
       .sort((a, b) =>
         Number(b.sponsored) - Number(a.sponsored)
         || (a.sponsored && b.sponsored ? sponsored.get(a.id)! - sponsored.get(b.id)! : 0)

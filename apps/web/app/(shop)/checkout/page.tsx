@@ -12,7 +12,7 @@ import { CITIES, useMe } from '@/lib/hooks';
 import { money, toPaisa } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 
-type Quote = { isBooking?: boolean; needsPrescription?: string[]; subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number; distanceKm: number; vat: number };
+type Quote = { isBooking?: boolean; isStay?: boolean; needsPrescription?: string[]; subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number; distanceKm: number; vat: number };
 const METHOD_LABEL: Record<string, string> = { cod: 'Cash on delivery', wallet: 'Wallet', esewa: 'eSewa', khalti: 'Khalti' };
 const ONLINE = ['esewa', 'khalti'];
 
@@ -79,7 +79,7 @@ function BagSection({ bag, drop, coupon, tip, onState }: {
     <section className="space-y-3 rounded-xl bg-white p-5" aria-labelledby={`co-${bag.storeId}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 id={`co-${bag.storeId}`} className="text-lg font-bold">{bag.storeName}</h2>
-        {quote && <span className="text-sm text-slate">{quote.isBooking ? 'Provider visits you' : `Delivery ${money(quote.deliveryFee)}`}</span>}
+        {quote && <span className="text-sm text-slate">{quote.isStay ? 'Hotel stay' : quote.isBooking ? 'Provider visits you' : `Delivery ${money(quote.deliveryFee)}`}</span>}
       </div>
       {bag.lines.map((l) => (
         <div key={l.key} className="flex items-center justify-between gap-3 text-sm">
@@ -96,8 +96,10 @@ function BagSection({ bag, drop, coupon, tip, onState }: {
 
       {quote?.isBooking && (
         <div className="space-y-3 border-t border-line pt-3">
-          <h3 className="font-bold">When should they come?</h3>
-          <p className="text-sm text-slate">Visits between 7 am and 8 pm, up to 30 days ahead. The provider confirms the time when they accept.</p>
+          <h3 className="font-bold">{quote.isStay ? 'When will you check in?' : 'When should they come?'}</h3>
+          <p className="text-sm text-slate">{quote.isStay
+            ? 'Pick your arrival day and time, up to 30 days ahead. Set the quantity to the number of nights. The hotel confirms the room and rate in the chat.'
+            : 'Visits between 7 am and 8 pm, up to 30 days ahead. The provider confirms the time when they accept.'}</p>
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Day">
             {nextDays(14).map((d) => (
               <button key={d.value} role="radio" aria-checked={visitDay === d.value} onClick={() => { setVisitDay(d.value); setVisitTime(''); }}
@@ -192,7 +194,7 @@ export default function CheckoutPage() {
   const sum = (k: keyof Quote) => quotes.reduce((t, q) => t + ((q?.[k] as number) ?? 0), 0);
   const missing = list.map((s) => s.missing).filter(Boolean) as string[];
   const anyBooking = quotes.some((q) => q?.isBooking);
-  const cta = ONLINE.includes(method) ? `Pay with ${METHOD_LABEL[method]}` : anyBooking && !several ? 'Book visit' : several ? `Place ${bags.length} orders` : 'Place order';
+  const cta = ONLINE.includes(method) ? `Pay with ${METHOD_LABEL[method]}` : anyBooking && !several ? (quotes.every((q) => q?.isStay) ? 'Book stay' : 'Book visit') : several ? `Place ${bags.length} orders` : 'Place order';
 
   const order = () => place.run(async () => {
     const placed: { id: number; storeId: number }[] = [];

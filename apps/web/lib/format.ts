@@ -64,3 +64,10 @@ export function thumb(url: string | null | undefined, width: number) {
   if (!url) return '';
   return url.includes('w=800') ? url.replace('w=800', `w=${width}`) : url;
 }
+
+/** Price text for an item. 0 means the business confirms the price in the order chat. */
+export function priceText(price: number, details?: { durationMin?: number } | null) {
+  if (price > 0) return money(price);
+  const d = details?.durationMin ?? 0;
+  return d >= 720 ? 'Rate in chat' : d > 0 ? 'Price after visit' : 'Price in chat';
+}

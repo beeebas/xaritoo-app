@@ -43,7 +43,7 @@ export class LaunchService implements OnModuleDestroy {
     return r;
   }
 
-  private slugs() { return LAUNCH_STORES.map((d) => `${d.key}-%`); }
+  private slugs() { return LAUNCH_STORES.filter((d) => (d.owner ?? 'brand') === 'brand').map((d) => `${d.key}-%`); }
 
   /** Moves the launch stores from the admin to the owner's account once it exists. */
   async handOver(): Promise<'done' | 'waiting' | 'moved'> {
@@ -62,18 +62,17 @@ export class LaunchService implements OnModuleDestroy {
   }
 
   async ensure(): Promise<{ status: 'done' | 'created' | 'waiting'; stores?: number }> {
-    const [done] = await this.db.select().from(settings).where(eq(settings.key, DONE_KEY));
-    if (done) return { status: 'done' };
-    // The owner's account if it exists; until then the platform admin holds the stores.
-    const [owner] = (await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`)).length
-      ? await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`)
-      : await this.db.select().from(users).where(eq(users.role, 'admin')).orderBy(users.id).limit(1);
-    if (!owner) {
+    // Runs on every start: stores that already exist are skipped, so new cities and new stores fill in.
+    const [admin] = await this.db.select().from(users).where(eq(users.role, 'admin')).orderBy(users.id).limit(1);
+    const [brand] = await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`);
+    // The brand's account if it exists; until then the platform admin holds the stores.
+    const owner = brand ?? admin;
+    if (!owner || !admin) {
       this.log.warn('No owner or admin account yet; launch stores wait');
       return { status: 'waiting' };
     }
     const made = await this.db.transaction(async (tx) => {
-      if (owner.role === 'customer') await tx.update(users).set({ role: 'vendor' }).where(eq(users.id, owner.id));
+      if (brand && brand.role === 'customer') await tx.update(users).set({ role: 'vendor' }).where(eq(users.id, brand.id));
       const mods = await tx.select().from(modules);
       const allZones = await tx.select().from(zones).where(eq(zones.active, true));
       let n = 0;
@@ -82,32 +81,32 @@ export class LaunchService implements OnModuleDestroy {
         const cLat = zone.polygon.reduce((s, p) => s + p[1], 0) / zone.polygon.length;
         for (const [k, d] of LAUNCH_STORES.entries()) {
           const mod = mods.find((m) => m.slug === d.module);
-          if (!mod) continue;
+          if (!mod || (d.city && d.city !== zone.city)) continue;
           const slug = `${d.key}-${zone.id}`;
           const [exists] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.slug, slug));
           if (exists) continue;
-          let lat = cLat + 0.002 * (k + 1);
-          let lng = cLng + 0.002 * (k + 1);
+          let lat = d.lat ?? cLat + 0.002 * (k + 1);
+          let lng = d.lng ?? cLng + 0.002 * (k + 1);
           if (!pointInPolygon(lat, lng, zone.polygon)) { lat = cLat; lng = cLng; }
           const [store] = await tx.insert(stores).values({
-            ownerId: owner.id, moduleId: mod.id, zoneId: zone.id, isDemo: false,
-            name: d.name, slug, address: zone.city, lat, lng, status: 'approved', isOpen: true,
+            ownerId: (d.owner ?? 'brand') === 'admin' ? admin.id : owner.id, moduleId: mod.id, zoneId: zone.id, isDemo: false,
+            name: d.name, slug, address: d.address ?? zone.city, phone: d.phone ?? null, lat, lng, status: 'approved', isOpen: true,
             minOrder: 0, prepMinutes: d.prepMinutes, packagingFee: 0, selfDelivery: mod.kind === 'booking',
           }).returning();
           for (const [ci, group] of d.menu.entries()) {
             const [cat] = await tx.insert(categories).values({ storeId: store.id, name: group.category, sortOrder: ci }).returning();
             await tx.insert(items).values(group.items.map((it) => ({
-              storeId: store.id, categoryId: cat.id, name: it.name, description: it.description, imageUrl: null,
+              storeId: store.id, categoryId: cat.id, name: it.name, description: it.description, imageUrl: it.image ?? null,
               price: rs(it.price), discountPrice: null, variations: [], addons: [], details: it.details ?? {}, stock: null, isVeg: null, available: true,
             })));
           }
           n++;
         }
       }
-      await tx.insert(settings).values({ key: DONE_KEY, value: { at: new Date().toISOString(), ownerId: owner.id } }).onConflictDoNothing();
+      if (n) await tx.insert(settings).values({ key: DONE_KEY, value: { at: new Date().toISOString(), ownerId: owner.id } }).onConflictDoNothing();
       return n;
     });
-    this.log.log(`Launch stores added: ${made}`);
-    return { status: 'created', stores: made };
+    if (made) this.log.log(`Launch stores added: ${made}`);
+    return made ? { status: 'created', stores: made } : { status: 'done' };
   }
 }

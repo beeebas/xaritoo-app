@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { money, thumb } from '@/lib/format';
+import { money, priceText, thumb } from '@/lib/format';
 import { IconStore } from './icons';
 import { itemPath } from '@/lib/slug';
 import { HeartButton } from '@/lib/favorites';
@@ -85,7 +85,7 @@ export default function ProductCard({ p, deal = false }: { p: ProductHit; deal?:
           <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] font-medium leading-[1.3] text-ink">{p.name}</h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             {hasOptions && <span className="text-[12px] text-slate">From</span>}
-            <span className="text-[18px] font-bold leading-tight tracking-tight text-brand-text">{from === 0 ? 'Price after visit' : money(from)}</span>
+            <span className="text-[18px] font-bold leading-tight tracking-tight text-brand-text">{priceText(from, p.details)}</span>
             {saving > 0 && <s className="text-[12px] text-slate">{money(p.price)}</s>}
           </div>
           <div className="min-h-[18px] text-[12px] leading-[18px]">

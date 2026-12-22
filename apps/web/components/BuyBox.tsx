@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { addToCart } from '@/lib/cart';
-import { money } from '@/lib/format';
+import { money, priceText } from '@/lib/format';
 
 type Opt = { name: string; price: number };
 type Props = {
@@ -40,7 +40,7 @@ export default function BuyBox({ item, store, kind }: Props) {
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[30px] font-bold leading-none text-brand-text">{unit === 0 ? 'Price after visit' : money(unit)}</span>
+        <span className="text-[30px] font-bold leading-none text-brand-text">{priceText(unit, item.details)}</span>
         {off > 0 && (
           <>
             <s className="text-lg text-slate">{money(item.price)}</s>
