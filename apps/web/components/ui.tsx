@@ -66,3 +66,17 @@ export function PageTitle({ children, right }: { children: ReactNode; right?: Re
     </div>
   );
 }
+
+/** Shown instead of a page that needs an account. */
+export function LoginRequired({ title, text, next }: { title: string; text: string; next: string }) {
+  return (
+    <div className="mx-auto max-w-md space-y-3 rounded-2xl bg-white p-8 text-center">
+      <h1 className="text-xl font-bold">{title}</h1>
+      <p className="text-slate">{text}</p>
+      <div className="flex flex-wrap justify-center gap-2 pt-1">
+        <a className="btn-primary px-6" href={`/login?next=${encodeURIComponent(next)}`}>Log in</a>
+        <a className="btn-ghost px-6" href={`/signup?next=${encodeURIComponent(next)}`}>Create an account</a>
+      </div>
+    </div>
+  );
+}

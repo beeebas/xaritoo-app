@@ -15,7 +15,7 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-md rounded-2xl bg-white p-8 text-center">
         <IconCart className="mx-auto h-10 w-10 text-slate" />
-        <p className="mt-3 text-lg font-semibold">Your cart is empty</p>
+        <h1 className="mt-3 text-lg font-semibold">Your cart is empty</h1>
         <p className="mt-1 text-slate">Add items from any store. You can fill your cart from several stores and check out together.</p>
         <Link href="/" className="btn-primary mt-5 px-6">Start shopping</Link>
       </div>

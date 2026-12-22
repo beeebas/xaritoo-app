@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Empty, ErrorNote, Field, PageTitle, Saved, Spinner, Status, useAction } from '@/components/ui';
+import { Empty, ErrorNote, Field, PageTitle, Saved, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
 import { api, apiBase, getTokens, setTokens, uploadImage } from '@/lib/api';
 import { useApi, useMe } from '@/lib/hooks';
 import { ago, dateTime, money, paymentLine, toPaisa, toRupees } from '@/lib/format';
@@ -24,8 +24,8 @@ function Apply({ onDone }: { onDone: () => void }) {
   const a = useAction();
   return (
     <div className="card grid gap-4 lg:grid-cols-2">
+      <h1 className="text-xl font-bold lg:col-span-2">Open your store on Xaritoo</h1>
       <div className="space-y-3">
-        <h2 className="text-lg font-bold">Open your store</h2>
         <Field label="Type">
           <select className="input" value={f.module} onChange={(e) => setF({ ...f, module: e.target.value })}>
             <option value="food">Restaurant</option><option value="grocery">Grocery</option><option value="ecommerce">Shop</option>
@@ -358,7 +358,7 @@ export default function VendorPage() {
   const a = useAction();
 
   if (loading) return <Spinner />;
-  if (!me) return <div className="card mx-auto max-w-md space-y-3 text-center"><p>Log in with your store's mobile number.</p><Link className="btn-primary" href="/login?next=/vendor">Log in</Link></div>;
+  if (!me) return <LoginRequired title="Sell on Xaritoo" text="Log in or create an account, then tell us about your store. No setup fee; we approve new stores within a day." next="/vendor" />;
   if (store.error) return <Apply onDone={store.reload} />;
   if (!store.data) return <Spinner />;
   const s = store.data;

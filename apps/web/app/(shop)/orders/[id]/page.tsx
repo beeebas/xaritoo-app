@@ -4,9 +4,9 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { ErrorNote, Spinner, Status, useAction } from '@/components/ui';
+import { ErrorNote, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
 import { api, apiBase, getTokens } from '@/lib/api';
-import { useApi } from '@/lib/hooks';
+import { useApi, useMe } from '@/lib/hooks';
 import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 import OrderAgain from '@/components/OrderAgain';
@@ -54,7 +54,8 @@ function Stars({ label, value, onChange }: { label: string; value: number; onCha
 
 export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data, error, reload } = useApi<Detail>(`/orders/${id}`);
+  const { me, loading } = useMe();
+  const { data, error, reload } = useApi<Detail>(me ? `/orders/${id}` : null, [me?.id]);
   const [rider, setRider] = useState<{ lat: number; lng: number } | null>(null);
   const [rating, setRating] = useState({ store: 5, rider: 5, comment: '' });
   const [itemStars, setItemStars] = useState<Record<number, number>>({});
@@ -71,6 +72,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     return () => { s.disconnect(); };
   }, [id, reload]);
 
+  if (!loading && !me) return <LoginRequired title="Your order" text="Log in with the account you ordered with to see this order." next={`/orders/${id}`} />;
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Spinner />;
   const riderPos = rider ?? (data.rider?.lat != null && data.rider?.lng != null ? { lat: data.rider.lat, lng: data.rider.lng } : null);

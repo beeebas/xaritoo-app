@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { IconBag, IconBox } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Empty, ErrorNote, Field, PageTitle, Spinner, Status, useAction } from '@/components/ui';
+import { Empty, ErrorNote, Field, PageTitle, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
 import { api, setTokens } from '@/lib/api';
 import { useApi, useLocation, useMe } from '@/lib/hooks';
 import { money } from '@/lib/format';
@@ -73,7 +73,7 @@ export default function RiderPage() {
   }, [isRider, rider.data?.online]);
 
   if (loading) return <Spinner />;
-  if (!me) return <div className="card mx-auto max-w-md space-y-3 text-center"><p>Log in to ride with us.</p><Link className="btn-primary" href="/login?next=/rider">Log in</Link></div>;
+  if (!me) return <LoginRequired title="Ride with Xaritoo" text="Log in or create an account to apply. Choose your own hours and deliver near home." next="/rider" />;
 
   if (rider.error) {
     return (

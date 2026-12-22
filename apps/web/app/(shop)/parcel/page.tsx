@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ErrorNote, Field, PageTitle, useAction } from '@/components/ui';
+import { ErrorNote, Field, PageTitle, useAction, LoginRequired } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useLocation, useMe } from '@/lib/hooks';
 import { money } from '@/lib/format';
@@ -53,7 +53,7 @@ export default function ParcelPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(body), me]);
 
-  if (!me) return <div className="card mx-auto max-w-md text-center space-y-3"><p>Log in to send a parcel.</p><Link className="btn-primary" href="/login?next=/parcel">Log in</Link></div>;
+  if (!me) return <LoginRequired title="Send a parcel" text="Log in to book a pickup. You get a price before you confirm and can track the rider live." next="/parcel" />;
   if (!loc) return <div className="card"><Link className="underline" href="/shop?pick=1">Set your location first</Link></div>;
 
   const current = who === 'sender' ? sender : receiver;

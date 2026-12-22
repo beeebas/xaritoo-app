@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AddressBook from '@/components/AddressBook';
 import { Address, addressLine } from '@/lib/address';
-import { Empty, ErrorNote, Field, useAction } from '@/components/ui';
+import { ErrorNote, Field, useAction, LoginRequired } from '@/components/ui';
 import { uploadImage, api } from '@/lib/api';
 import { Bag, removeBags, setQty, useBags } from '@/lib/cart';
 import { CITIES, useMe } from '@/lib/hooks';
@@ -176,10 +176,10 @@ export default function CheckoutPage() {
   useEffect(() => { if (several && ONLINE.includes(method)) setMethod(methods.find((m) => !ONLINE.includes(m)) ?? 'cod'); }, [several, method, methods]);
 
   if (!loading && !me) {
-    return <div className="mx-auto max-w-md space-y-3 rounded-xl bg-white p-8 text-center"><p className="text-lg font-semibold">Log in to place your order</p><p className="text-slate">We send order updates to your phone.</p><Link className="btn-primary w-full py-3" href="/login?next=/checkout">Log in</Link></div>;
+    return <LoginRequired title="Log in to place your order" text="Your cart is saved. We send order updates to your phone." next="/checkout" />;
   }
   if (only === null) return null;
-  if (!bags.length) return <Empty>Your cart is empty. <Link className="underline" href="/shop">Find something tasty</Link>.</Empty>;
+  if (!bags.length) return <div className="mx-auto max-w-md rounded-2xl bg-white p-8 text-center"><h1 className="text-lg font-semibold">Nothing to check out</h1><p className="mt-1 text-slate">Your cart is empty.</p><Link className="btn-primary mt-5 px-6" href="/">Start shopping</Link></div>;
 
   const list = bags.map((b) => states[b.storeId]).filter(Boolean);
   const quotes = list.map((s) => s.quote);

@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
-import { ErrorNote, Spinner } from '@/components/ui';
+import { ErrorNote, Spinner, LoginRequired } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useApi } from '@/lib/hooks';
+import { useApi, useMe } from '@/lib/hooks';
 import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
 
 type Detail = {
@@ -18,11 +18,13 @@ type Biz = { name: string; address: string; supportPhone: string; supportEmail: 
 /** A printable receipt for one order. Use the browser's Print to save it as a PDF. */
 export default function Receipt({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data, error } = useApi<Detail>(`/orders/${id}`);
+  const { me, loading } = useMe();
+  const { data, error } = useApi<Detail>(me ? `/orders/${id}` : null, [me?.id]);
   const [biz, setBiz] = useState<Biz | null>(null);
   const [store, setStore] = useState<{ name: string; address: string } | null>(null);
   useEffect(() => { api<{ business: Biz }>('/settings/public').then((s) => setBiz(s.business)).catch(() => undefined); }, []);
   useEffect(() => { if (data?.storeId) api<{ name: string; address: string }>(`/stores/${data.storeId}`).then(setStore).catch(() => undefined); }, [data?.storeId]);
+  if (!loading && !me) return <LoginRequired title="Receipt" text="Log in with the account you ordered with to see this order." next={`/orders/${id}`} />;
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Spinner />;
   const row = (label: string, value: string, strong = false) => (
@@ -43,7 +45,7 @@ export default function Receipt({ params }: { params: Promise<{ id: string }> })
             {(biz?.supportPhone || biz?.supportEmail) && <div className="text-slate">{[biz?.supportPhone, biz?.supportEmail].filter(Boolean).join(', ')}</div>}
           </div>
           <div className="text-right">
-            <div className="text-lg font-bold">Receipt</div>
+            <h1 className="text-lg font-bold">Receipt</h1>
             <div className="font-mono">{data.code}</div>
             <div className="text-slate">{dateTime(data.createdAt)}</div>
           </div>
