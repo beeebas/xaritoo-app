@@ -175,11 +175,14 @@ export class CatalogController {
       .where(and(eq(stores.zoneId, zone.id), eq(stores.status, 'approved'), inArray(stores.moduleId, live)));
     if (!zoneStores.length) return { stores: [], items: [] };
     const ids = zoneStores.map((s) => s.id);
-    const matchedItems = await this.db
-      .select()
+    const rows = await this.db
+      .select({ item: items, categoryName: categories.name })
       .from(items)
+      .leftJoin(categories, eq(categories.id, items.categoryId))
       .where(and(inArray(items.storeId, ids), eq(items.available, true), or(ilike(items.name, term), ilike(items.description, term))))
-      .limit(50);
+      .orderBy(desc(items.id))
+      .limit((q.q ?? '').trim() ? 50 : 160);
+    const matchedItems = rows.map((r) => ({ ...r.item, categoryName: r.categoryName }));
     const needle = (q.q ?? '').toLowerCase();
     const byId = new Map(zoneStores.map((s) => [s.id, s]));
     return {

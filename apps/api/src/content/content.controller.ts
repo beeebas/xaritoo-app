@@ -12,7 +12,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } 
 import { Public, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
 import { coupons, itemReviews, items, modules, promotions, stores, users } from '../db/schema';
-import { HomeLayout, SECTION_KINDS, SectionKind, SettingsService } from '../settings/settings.service';
+import { HOME_LAYOUT_VERSION, HomeLayout, SECTION_KINDS, SectionKind, SettingsService } from '../settings/settings.service';
 import { ZonesService } from '../zones/zones.service';
 
 export const PLACEMENTS = ['hero', 'side', 'strip', 'module', 'store'] as const;
@@ -237,7 +237,7 @@ export class ContentController {
     if (dto.announcement.linkUrl && !LINK.test(dto.announcement.linkUrl)) throw new BadRequestException('Link must start with / or https://');
     const slugs = new Set((await this.db.select({ slug: modules.slug }).from(modules)).map((m) => m.slug));
     for (const s of dto.sections) if (s.module && !slugs.has(s.module)) throw new BadRequestException(`Unknown service "${s.module}"`);
-    const value: HomeLayout = { announcement: { ...dto.announcement }, sections: dto.sections.map((s) => ({ ...s })) };
+    const value: HomeLayout = { announcement: { ...dto.announcement }, sections: dto.sections.map((s) => ({ ...s })), version: HOME_LAYOUT_VERSION };
     await this.settings.replace('home', value);
     return this.settings.get('home');
   }

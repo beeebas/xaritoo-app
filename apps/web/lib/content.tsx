@@ -15,7 +15,7 @@ export type Promo = {
   id: number; placement: string; title: string; subtitle: string | null; ctaLabel: string | null; linkUrl: string | null;
   imageUrl: string | null; bgColor: string | null; textColor: string | null; sponsored: boolean; storeId: number | null;
 };
-export type SectionKind = 'hero' | 'modules' | 'flash' | 'offers' | 'stores' | 'products' | 'strip' | 'tiles' | 'trust';
+export type SectionKind = 'hero' | 'modules' | 'flash' | 'offers' | 'stores' | 'products' | 'strip' | 'tiles' | 'trust' | 'categories' | 'ranked';
 export type HomeSection = { id: string; kind: SectionKind; title: string; subtitle?: string; module?: string; limit?: number; endsAt?: string; active: boolean };
 export type HomeData = {
   business: { name: string; logoUrl: string };

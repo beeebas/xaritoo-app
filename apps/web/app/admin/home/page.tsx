@@ -20,6 +20,8 @@ const KINDS: { kind: SectionKind; label: string; help: string; module?: boolean;
   { kind: 'strip', label: 'Promo strip', help: 'Your Strip banners, side by side.' },
   { kind: 'tiles', label: 'Parcel and Sell tiles', help: 'Links to send a parcel and to sell on the site.' },
   { kind: 'trust', label: 'Trust row', help: 'Payment options, delivery code and local riders.' },
+  { kind: 'categories', label: 'Shop by category', help: 'Picture tiles for the item categories stores use, such as Momo or Vegetables.' },
+  { kind: 'ranked', label: 'Loved nearby', help: 'A feature card with Top rated and Biggest savings lists.' },
 ];
 const meta = (k: SectionKind) => KINDS.find((x) => x.kind === k)!;
 

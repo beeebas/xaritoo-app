@@ -5,7 +5,10 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
-import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
+import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd } from '@/components/ProductCard';
+import Cover from '@/components/Cover';
+import { itemPath } from '@/lib/slug';
+import { money } from '@/lib/format';
 import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from '@/components/icons';
 import { api } from '@/lib/api';
 import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, deepen, inkOn, moduleHref, useHome } from '@/lib/content';
@@ -155,18 +158,33 @@ function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
   );
 }
 
-function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action?: ReactNode; children: ReactNode; tone?: 'white' | 'deal' }) {
+/**
+ * Xaritoo's section edge: a Himalayan ridge on the panel's top-right corner, from the
+ * mountains in the logo. The highest peak carries a snowcap.
+ */
+function Ridge({ color }: { color: string }) {
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
-      <div className={`overflow-hidden rounded-2xl ${tone === 'deal' ? 'bg-gradient-to-b from-[#FFF0E5] to-white' : 'bg-white'}`}>
-        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4 lg:px-6 lg:pt-6">
+    <svg aria-hidden viewBox="0 0 440 72" className="pointer-events-none absolute right-6 top-0 h-[46px] w-[280px] -translate-y-[98%] sm:right-10 sm:h-[72px] sm:w-[440px]">
+      <path d="M0 72 L58 40 L88 50 L150 8 L186 34 L212 22 L262 52 L300 30 L344 56 L372 46 L440 72 Z" fill={color} />
+      <path d="M150 8 L166 20 L158 18 L151 25 L143 18 L136 20 Z M300 30 L310 37 L304 36 L299 40 L294 36 L290 37 Z" fill="#fff" opacity=".95" />
+    </svg>
+  );
+}
+
+function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action?: ReactNode; children: ReactNode; tone?: string }) {
+  const tinted = tone !== 'white';
+  return (
+    <section className={`mx-auto max-w-[1280px] px-3 lg:px-6 ${tinted ? 'mt-14 lg:mt-20' : 'mt-4 lg:mt-6'}`} aria-labelledby={`sec-${s.id}`}>
+      <div className="relative rounded-2xl sm:rounded-3xl" style={{ background: tinted ? tone : '#fff' }}>
+        {tinted && <Ridge color={tone} />}
+        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4 lg:px-7 lg:pt-6">
           <div className="min-w-0">
-            <h2 id={`sec-${s.id}`} className="text-[19px] font-bold tracking-tight lg:text-[22px]">{s.title}</h2>
+            <h2 id={`sec-${s.id}`} className="text-[19px] font-bold tracking-tight lg:text-[24px]">{s.title}</h2>
             {s.subtitle && <p className="mt-0.5 text-sm text-slate">{s.subtitle}</p>}
           </div>
           {action}
         </div>
-        <div className="p-3 lg:p-5 lg:pt-3">{children}</div>
+        <div className="p-3 lg:p-7 lg:pt-4">{children}</div>
       </div>
     </section>
   );
@@ -225,7 +243,7 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
   const deals = hits ? inModule(hits, data, s.module).filter((h) => h.discountPrice !== null && h.discountPrice < h.price).slice(0, s.limit ?? 6) : null;
   if (deals && deals.length < 2) return null;
   return (
-    <Panel s={s} tone="deal" action={<More href="/deals">All deals</More>}>
+    <Panel s={s} tone="#FFE8D6" action={<More href="/deals">All deals</More>}>
       <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
     </Panel>
   );
@@ -233,15 +251,25 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
 
 function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
   const [shown, setShown] = useState(s.limit ?? 18);
+  const [tab, setTab] = useState<string | undefined>(s.module);
+  const tabs = s.module ? [] : (data?.modules ?? []).filter((m) => m.active && m.kind !== 'parcel' && hits && inModule(hits, data, m.slug).length > 0);
   const all = hits ? (() => {
     const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
-    for (const h of inModule(hits, data, s.module)) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
+    for (const h of inModule(hits, data, tab)) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
     return [...first, ...rest];
   })() : null;
   const list = all?.slice(0, shown) ?? null;
-  if (list && !list.length) return null;
+  if (list && !list.length && !tab) return null;
   return (
     <Panel s={s} action={s.module ? <More href={`/shop?module=${s.module}`}>See all</More> : undefined}>
+      {tabs.length > 1 && (
+        <div className="-mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Filter by service">
+          {[{ slug: undefined as string | undefined, name: 'All' }, ...tabs].map((m) => (
+            <button key={m.name} role="tab" aria-selected={tab === m.slug} onClick={() => { setTab(m.slug); setShown(s.limit ?? 18); }}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${tab === m.slug ? 'bg-ink text-white' : 'bg-bg text-ink hover:bg-line'}`}>{m.name}</button>
+          ))}
+        </div>
+      )}
       <ul className={GRID}>{list ? list.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
       {all && all.length > shown && (
         <div className="mt-5 flex justify-center">
@@ -405,17 +433,19 @@ function RecentlyViewed() {
 }
 
 function Trust() {
+  const points = [
+    { icon: IconWallet, t: 'Pay your way', d: 'eSewa, Khalti, wallet or cash' },
+    { icon: IconShield, t: 'Handover code', d: 'Riders hand it only to you' },
+    { icon: IconBike, t: 'Live tracking', d: 'Watch your rider on the map' },
+    { icon: IconStore, t: 'Local stores', d: 'Shops from your own city' },
+  ];
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
-      <ul className="grid gap-3 rounded-2xl bg-white p-5 sm:grid-cols-3 lg:p-7">
-        {[
-          { icon: IconWallet, t: 'eSewa, Khalti or cash', d: 'Pay the way you already do.' },
-          { icon: IconShield, t: '4-digit delivery code', d: 'Your order is handed only to you.' },
-          { icon: IconBike, t: 'Riders from your city', d: 'Track them live to your door.' },
-        ].map((x) => (
-          <li key={x.t} className="flex items-start gap-3">
-            <x.icon className="mt-0.5 h-6 w-6 shrink-0 text-brand-text" />
-            <span><span className="block text-sm font-semibold">{x.t}</span><span className="block text-sm text-slate">{x.d}</span></span>
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-5 lg:px-6" aria-label="Why order on Xaritoo">
+      <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-4">
+        {points.map((x) => (
+          <li key={x.t} className="flex items-center gap-3 rounded-2xl bg-white p-3.5 lg:p-5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-text lg:h-12 lg:w-12"><x.icon className="h-5 w-5 lg:h-6 lg:w-6" /></span>
+            <span className="min-w-0"><span className="block text-[14px] font-bold leading-tight lg:text-[15px]">{x.t}</span><span className="mt-0.5 block text-[12px] leading-snug text-slate lg:text-[13px]">{x.d}</span></span>
           </li>
         ))}
       </ul>
@@ -423,9 +453,96 @@ function Trust() {
   );
 }
 
+/** Picture tiles for the item categories stores use, biggest first. Each opens a search. */
+function Categories({ s, hits }: { s: HomeSection; hits: Hits | null }) {
+  const groups = hits ? (() => {
+    const by = new Map<string, { name: string; count: number; image: string }>();
+    for (const i of hits.items) {
+      const name = i.categoryName?.trim();
+      if (!name || !i.imageUrl || /^(other|others|misc|general)$/i.test(name)) continue;
+      const k = name.toLowerCase();
+      const g = by.get(k);
+      if (g) g.count++; else by.set(k, { name, count: 1, image: i.imageUrl });
+    }
+    return [...by.values()].sort((a, b) => b.count - a.count).slice(0, s.limit ?? 16);
+  })() : null;
+  if (groups && groups.length < 4) return null;
+  return (
+    <Panel s={s} action={<More href="/search">Browse all</More>}>
+      <ul className="grid grid-cols-4 gap-x-2.5 gap-y-4 sm:grid-cols-6 lg:grid-cols-8 lg:gap-x-4 lg:gap-y-5">
+        {(groups ?? Array.from({ length: 8 }, () => null)).map((g, k) => (
+          <li key={g?.name ?? k} className={k >= 8 ? 'hidden sm:block' : undefined}>
+            {g ? (
+              <Link href={`/search?q=${encodeURIComponent(g.name)}`} className="group block text-center">
+                <span className="block aspect-square overflow-hidden rounded-2xl border border-line bg-bg">
+                  <img src={g.image.replace('w=800', 'w=240')} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.06]" />
+                </span>
+                <span className="mt-1.5 block truncate text-[12px] font-semibold leading-tight group-hover:text-brand-text lg:text-[13px]">{g.name}</span>
+              </Link>
+            ) : <><span className="skeleton block aspect-square rounded-2xl" /><span className="skeleton mx-auto mt-1.5 block h-3 w-3/4" /></>}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function RankRow({ p, note }: { p: ProductHit; note: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 rounded-xl bg-white p-2.5">
+      <Link href={itemPath(p)} className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-bg">
+        {p.imageUrl ? <img src={p.imageUrl.replace('w=800', 'w=160')} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Cover name={p.name} size="sm" />}
+      </Link>
+      <div className="min-w-0 flex-1">
+        <Link href={itemPath(p)} className="line-clamp-1 text-[14px] font-medium hover:underline">{p.name}</Link>
+        <div className="text-[12px] text-slate">{note}</div>
+        <div className="mt-0.5 flex items-baseline gap-1.5">
+          <b className="text-[15px] text-brand-text">{money(p.variations?.length ? Math.min(...p.variations.map((v) => v.price)) : p.discountPrice ?? p.price)}</b>
+          {p.discountPrice !== null && p.discountPrice < p.price && !p.variations?.length && <s className="text-[11px] text-slate">{money(p.price)}</s>}
+        </div>
+      </div>
+      <QuickAdd p={p} />
+    </li>
+  );
+}
+
+/** A feature card beside two short lists: best rated, and biggest price cuts. */
+function Ranked({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
+  if (!hits) return null;
+  const rated = hits.items.filter((i) => (i.ratingCount ?? 0) > 0)
+    .sort((a, b) => b.ratingSum! / b.ratingCount! - a.ratingSum! / a.ratingCount! || b.ratingCount! - a.ratingCount!).slice(0, 3);
+  const pct = (i: ProductHit) => (i.discountPrice !== null && i.discountPrice < i.price ? 1 - i.discountPrice / i.price : 0);
+  const savings = hits.items.filter((i) => pct(i) > 0 && !rated.includes(i)).sort((a, b) => pct(b) - pct(a)).slice(0, 3);
+  const fresh = hits.items.filter((i) => !rated.includes(i) && !savings.includes(i)).slice(0, 3);
+  const first = rated.length >= 2 ? { title: 'Top rated', list: rated, note: (p: ProductHit) => <><span className="text-brand">★</span> {(p.ratingSum! / p.ratingCount!).toFixed(1)} from {p.ratingCount} {p.ratingCount === 1 ? 'review' : 'reviews'}</> }
+    : { title: 'New in', list: fresh, note: (p: ProductHit) => p.storeName };
+  const second = { title: 'Biggest savings', list: savings, note: (p: ProductHit) => <span className="font-semibold text-crimson">{Math.round(pct(p) * 100)}% off at {p.storeName}</span> };
+  if (first.list.length < 2 || second.list.length < 2) return null;
+  const food = data?.modules.find((m) => m.slug === 'food' && m.active);
+  return (
+    <Panel s={s} tone="#E3F1E6">
+      <div className="grid gap-4 lg:grid-cols-[300px_1fr_1fr] lg:gap-5">
+        <div className="relative flex min-h-[200px] flex-col justify-end overflow-hidden rounded-2xl bg-ink p-6 text-white">
+          <svg aria-hidden viewBox="0 0 300 120" className="absolute inset-x-0 top-0 w-full opacity-[.16]" preserveAspectRatio="none"><path d="M0 120 L60 50 L95 75 L150 10 L190 55 L220 35 L300 100 L300 0 L0 0 Z" fill="#FA812F" /></svg>
+          <p className="relative text-[13px] font-semibold text-brand">Rated by your neighbours</p>
+          <p className="relative mt-1 text-[24px] font-bold leading-tight">The dishes and buys your city keeps ordering.</p>
+          <Link href={food ? moduleHref(food) : '/shop'} className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-ink">Order now <IconArrow className="h-4 w-4" /></Link>
+        </div>
+        {[first, second].map((col) => (
+          <div key={col.title}>
+            <h3 className="mb-2.5 px-1 text-[16px] font-bold">{col.title}</h3>
+            <ul className="space-y-2.5">{col.list.map((p) => <RankRow key={p.id} p={p} note={col.note(p)} />)}</ul>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
 /** Used if the content API cannot be reached, so the page still works. */
 const FALLBACK: HomeSection[] = [
   { id: 'hero', kind: 'hero', title: 'Featured', active: true },
+  { id: 'trust', kind: 'trust', title: 'Why Xaritoo', active: true },
   { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
   { id: 'flash', kind: 'flash', title: 'Flash Sale', active: true, limit: 12 },
   { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
@@ -454,6 +571,8 @@ export default function Home() {
             case 'strip': return <Strip key={s.id} data={data} />;
             case 'tiles': return <Tiles key={s.id} data={data} />;
             case 'trust': return <Trust key={s.id} />;
+            case 'categories': return <Categories key={s.id} s={s} hits={hits} />;
+            case 'ranked': return <Ranked key={s.id} s={s} hits={hits} data={data} />;
             default: return null;
           }
         })}

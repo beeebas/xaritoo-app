@@ -20,23 +20,29 @@ export type SettingsShape = {
   home: HomeLayout;
 };
 
-export const SECTION_KINDS = ['hero', 'modules', 'flash', 'offers', 'stores', 'products', 'strip', 'tiles', 'trust'] as const;
+export const SECTION_KINDS = ['hero', 'modules', 'flash', 'offers', 'stores', 'products', 'strip', 'tiles', 'trust', 'categories', 'ranked'] as const;
 export type SectionKind = (typeof SECTION_KINDS)[number];
 /** endsAt: Flash Sale end time; without one the sale runs to midnight Nepal time every day. */
 export type HomeSection = { id: string; kind: SectionKind; title: string; subtitle?: string; module?: string; limit?: number; endsAt?: string; active: boolean };
 export type HomeLayout = {
   announcement: { active: boolean; text: string; linkUrl: string };
   sections: HomeSection[];
+  /** Set when an admin saves the layout; layouts saved before version 2 get the newer sections added. */
+  version?: number;
 };
+export const HOME_LAYOUT_VERSION = 2;
 
 /** The home page as it ships. Owners reorder, rename, hide or add sections in admin. */
 export const DEFAULT_HOME: HomeLayout = {
   announcement: { active: true, text: 'Now delivering in 10 cities across Bagmati, Koshi and Lumbini. Pay with eSewa, Khalti or cash on delivery.', linkUrl: '' },
   sections: [
     { id: 'hero', kind: 'hero', title: 'Featured', active: true },
+    { id: 'trust', kind: 'trust', title: 'Why Xaritoo', active: true },
     { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
     { id: 'flash', kind: 'flash', title: 'Flash Sale', active: true, limit: 12 },
-    { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
+    { id: 'categories', kind: 'categories', title: 'Shop by category', subtitle: 'Everything nearby, sorted for you', active: true, limit: 16 },
+    { id: 'offers', kind: 'offers', title: "Today's offers", subtitle: 'Prices cut by stores in your city', active: true, limit: 6 },
+    { id: 'ranked', kind: 'ranked', title: 'Loved nearby', active: true },
     { id: 'stores', kind: 'stores', title: 'Popular stores', active: true, limit: 8 },
     { id: 'strip', kind: 'strip', title: 'Promotions', active: true },
     { id: 'products', kind: 'products', title: 'Just for you', active: true, limit: 18 },
@@ -44,6 +50,25 @@ export const DEFAULT_HOME: HomeLayout = {
   ],
 };
 export type SettingsGroup = keyof SettingsShape;
+
+/**
+ * Sections added after a site may have saved its own layout. If a saved layout has never had
+ * one, it is slotted in after the section it follows by default. Admins hide them with the
+ * on/off switch, which keeps them in the list so they are not added again.
+ */
+const ADDED_LATER = ['trust', 'categories', 'ranked'];
+function withNewSections(saved: HomeLayout['sections']) {
+  const out = [...saved];
+  for (const id of ADDED_LATER) {
+    if (out.some((s) => s.id === id || s.kind === id)) continue;
+    const at = DEFAULT_HOME.sections.findIndex((s) => s.id === id);
+    const def = DEFAULT_HOME.sections[at];
+    const prev = DEFAULT_HOME.sections.slice(0, at).reverse().find((p) => out.some((s) => s.id === p.id));
+    const pos = prev ? out.findIndex((s) => s.id === prev.id) + 1 : 0;
+    out.splice(pos, 0, { ...def });
+  }
+  return out;
+}
 export const GROUPS: SettingsGroup[] = ['business', 'payments', 'sms', 'app', 'home'];
 
 /** Fields that are secrets: masked when read, kept when the admin saves the masked value back. */
@@ -110,6 +135,7 @@ export class SettingsService {
         value = { ...value, [r.key]: deepMerge(value[r.key as SettingsGroup], r.value) };
       }
     }
+    if ((value.home.version ?? 0) < HOME_LAYOUT_VERSION) value.home = { ...value.home, sections: withNewSections(value.home.sections) };
     this.cache = { at: Date.now(), value };
     return value;
   }
