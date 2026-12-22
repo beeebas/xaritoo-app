@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { HeartButton } from '@/lib/favorites';
 import { use, useEffect, useMemo, useState } from 'react';
 import { IconCart, IconClose, IconPin, IconSearch, IconStore } from '@/components/icons';
 import { ErrorNote } from '@/components/ui';
@@ -204,7 +205,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
             {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <IconStore className="h-9 w-9 text-slate" />}
           </div>
           <div className="min-w-0 flex-1 pt-3">
-            <h1 className="text-[26px] font-bold tracking-tight">{data.name}</h1>
+            <div className="flex items-center gap-3"><h1 className="text-[26px] font-bold tracking-tight">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate"><IconPin className="h-4 w-4" />{data.address}</p>
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-sm">

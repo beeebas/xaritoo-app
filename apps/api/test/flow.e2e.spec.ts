@@ -400,6 +400,27 @@ describe('Phase 1 flows', () => {
     const after = await http.get('/v1/stores').query(KTM).expect(200);
     expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
   });
+  it('customers save and remove favourite stores and items', async () => {
+    await http.put(`/v1/me/favorites/store/${storeId}`).expect(401);
+    await http.put(`/v1/me/favorites/store/${storeId}`).set(as(customerT)).expect(200);
+    await http.put(`/v1/me/favorites/store/${storeId}`).set(as(customerT)).expect(200); // saving twice is fine
+    await http.put(`/v1/me/favorites/item/${momoId}`).set(as(customerT)).expect(200);
+    await http.put('/v1/me/favorites/item/999999').set(as(customerT)).expect(404);
+    await http.put(`/v1/me/favorites/user/${storeId}`).set(as(customerT)).expect(404);
+    const ids = await http.get('/v1/me/favorites/ids').set(as(customerT)).expect(200);
+    expect(ids.body).toEqual({ stores: [storeId], items: [momoId] });
+    const list = await http.get('/v1/me/favorites').set(as(customerT)).expect(200);
+    expect(list.body.stores[0]).toMatchObject({ id: storeId });
+    expect(list.body.stores[0].ratingSum).toBeUndefined();
+    expect(list.body.items[0]).toMatchObject({ id: momoId, storeName: expect.any(String) });
+    // Another customer's list is separate.
+    const other = await login('+9779811110009');
+    expect((await http.get('/v1/me/favorites/ids').set(as(other)).expect(200)).body).toEqual({ stores: [], items: [] });
+    await http.delete(`/v1/me/favorites/item/${momoId}`).set(as(other)).expect(200); // no effect on others
+    await http.delete(`/v1/me/favorites/item/${momoId}`).set(as(customerT)).expect(200);
+    expect((await http.get('/v1/me/favorites/ids').set(as(customerT)).expect(200)).body.items).toEqual([]);
+  });
+
   it('vendor dashboard summary counts today in Nepal time and ignores bad filters', async () => {
     const sum = await http.get('/v1/vendor/summary').set(as(vendorT)).expect(200);
     const delivered = await pool.query("SELECT COALESCE(SUM(subtotal),0)::bigint s, COUNT(*)::int n FROM orders WHERE store_id = $1 AND status = 'delivered'", [storeId]);

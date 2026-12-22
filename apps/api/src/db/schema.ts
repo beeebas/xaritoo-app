@@ -107,6 +107,15 @@ export const users = pgTable('users', {
   createdAt: createdAt(),
 });
 
+/** Stores and items a customer saved with the heart button. */
+export const favorites = pgTable('favorites', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: varchar('kind', { length: 10 }).notNull(),
+  refId: integer('ref_id').notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('favorites_user_ref_uq').on(t.userId, t.kind, t.refId)]);
+
 /** Password hashes live apart from users so no user query can ever return one. */
 export const userPasswords = pgTable('user_passwords', {
   userId: integer('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),

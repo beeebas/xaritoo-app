@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Logo } from '@/components/icons';
+import { IconBike, IconHeart, IconShield, IconWallet, Logo } from '@/components/icons';
 import { api, setTokens } from '@/lib/api';
 
 type AuthResult = { accessToken: string; refreshToken: string; role: string };
@@ -71,7 +71,7 @@ export function GoogleButton({ text, onCredential, onShown }: { text: 'signin_wi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
-  return <div ref={box} className={shown ? 'flex min-h-[44px] justify-center' : 'hidden'} />;
+  return <div ref={box} className={shown ? 'flex min-h-[44px] w-full justify-center [&>div]:w-full' : 'hidden'} />;
 }
 
 export function OrLine() {
@@ -92,20 +92,43 @@ export function PasswordInput({ value, onChange, autoComplete, id }: { value: st
   );
 }
 
+const PERKS = [
+  { Icon: IconWallet, t: 'Pay with eSewa, Khalti or cash', d: 'No card needed.' },
+  { Icon: IconBike, t: 'Track your rider live', d: 'From the store to your door.' },
+  { Icon: IconShield, t: '4-digit delivery code', d: 'Your order goes only to you.' },
+  { Icon: IconHeart, t: 'Save favourites, order again', d: 'Your usual order in two taps.' },
+];
+
+/** Login and signup frame: brand panel with what you get on wide screens, the form on its own on phones. */
 export function AuthCard({ title, lead, children, footer }: { title: string; lead: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="mx-auto my-6 max-w-[420px] sm:my-14">
-      <div className="space-y-5 rounded-2xl border border-line bg-white p-6 sm:p-8">
-        <div className="flex items-center gap-3">
-          <Logo className="h-10 w-10" />
-          <div>
-            <h1 className="display text-2xl font-bold leading-tight">{title}</h1>
-            <p className="text-sm text-slate">{lead}</p>
-          </div>
+    <div className="mx-auto my-4 grid max-w-[980px] overflow-hidden rounded-3xl bg-white shadow-[0_24px_60px_rgba(16,40,74,.10)] sm:my-10 lg:grid-cols-[1fr_440px]">
+      <aside className="relative hidden overflow-hidden bg-brand p-10 text-ink lg:block">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/15" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-ink/10" aria-hidden />
+        <div className="relative">
+          <Logo className="h-14 w-14 rounded-full ring-4 ring-white/40" />
+          <p className="display mt-8 max-w-[14ch] text-[38px] font-bold leading-[1.05] tracking-tight">Everything your day needs, delivered.</p>
+          <p className="mt-3 max-w-[36ch] text-ink/80">Food, groceries, shopping and parcels from businesses in your own city.</p>
+          <ul className="mt-8 space-y-4">
+            {PERKS.map(({ Icon, t, d }) => (
+              <li key={t} className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/80"><Icon className="h-5 w-5" /></span>
+                <span><span className="block font-semibold">{t}</span><span className="block text-sm text-ink/75">{d}</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+      <div className="space-y-5 p-6 sm:p-9">
+        <div>
+          <Logo className="mb-4 h-10 w-10 rounded-full lg:hidden" />
+          <h1 className="display text-[28px] font-bold leading-tight">{title}</h1>
+          <p className="mt-1 text-slate">{lead}</p>
         </div>
         {children}
+        {footer && <div className="border-t border-line pt-4 text-center text-sm text-slate">{footer}</div>}
       </div>
-      {footer && <div className="mt-4 text-center text-sm text-slate">{footer}</div>}
     </div>
   );
 }

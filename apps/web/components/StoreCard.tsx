@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { money } from '@/lib/format';
 import type { StoreCard as Store } from '@/lib/types';
 import { IconStore } from './icons';
+import { HeartButton } from '@/lib/favorites';
 
 /** Store tile used on the homepage, shop and search. Every value comes from the API. */
 export default function StoreCard({ s }: { s: Store }) {
@@ -17,10 +18,11 @@ export default function StoreCard({ s }: { s: Store }) {
           </div>
         )}
         <span className={`absolute left-3 top-3 rounded-md px-2 py-1 text-xs font-semibold ${s.isOpen ? 'bg-white text-ink' : 'bg-ink text-white'}`}>
-          {s.isOpen ? `${s.etaMinutes} min` : 'Closed now'}
+          {s.isOpen ? (s.etaMinutes != null ? `${s.etaMinutes} min` : 'Open now') : 'Closed now'}
         </span>
         {s.sponsored && !s.isDemo && <span className="absolute right-3 top-3 rounded-md bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate">Sponsored</span>}
         {s.isDemo && <span className="absolute right-3 top-3 rounded-md bg-white/90 px-2 py-1 text-[11px] font-medium text-slate" title="Sample store for previewing Xaritoo">Sample</span>}
+        <HeartButton kind="store" id={s.id} name={s.name} size="sm" className="absolute bottom-3 right-3" />
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start gap-3">
@@ -36,8 +38,8 @@ export default function StoreCard({ s }: { s: Store }) {
           )}
         </div>
         <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-3 text-[13px] text-slate">
-          <span>{s.distanceKm} km away</span>
-          <span>Delivery {money(s.deliveryFee)}</span>
+          {s.distanceKm != null && <span>{s.distanceKm} km away</span>}
+          {s.deliveryFee != null && <span>Delivery {money(s.deliveryFee)}</span>}
           {s.minOrder > 0 && <span>Min. {money(s.minOrder)}</span>}
         </div>
       </div>

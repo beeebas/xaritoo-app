@@ -36,6 +36,13 @@
       "when": 1797700000000,
       "tag": "0004_home_content_and_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0005_favorites",
+      "breakpoints": true
     }
   ]
 }

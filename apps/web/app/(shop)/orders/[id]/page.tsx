@@ -8,6 +8,7 @@ import { api, apiBase, getTokens } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
+import OrderAgain from '@/components/OrderAgain';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
@@ -106,6 +107,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               ))}
             </div>
           )}
+          {!active && data.type === 'goods' && <div><OrderAgain orderId={data.id} /></div>}
           {data.rider && (
             <div className="flex items-center justify-between gap-3 rounded-xl bg-bg px-3 py-2.5 text-sm">
               <span><b>{data.rider.name ?? 'Your rider'}</b>{data.rider.vehicleNumber ? <span className="text-slate">, {data.rider.vehicleNumber}</span> : null}</span>

@@ -1,13 +1,14 @@
 import {
-  Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query,
+  BadRequestException, Body, ConflictException, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query,
 } from '@nestjs/common';
 import { AuthService, normalizeEmail } from '../auth/auth.service';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsLatitude, IsLongitude, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { addresses, ledgerEntries, users } from '../db/schema';
+import { addresses, favorites, items, ledgerEntries, stores, users } from '../db/schema';
+import { publicStore } from '../catalog/catalog.controller';
 
 class UpdateMeDto {
   @IsOptional() @IsString() @MaxLength(80) name?: string;
@@ -61,6 +62,55 @@ export class UsersController {
     }
     const [user] = await this.db.update(users).set(set).where(eq(users.id, u.id)).returning();
     return this.view(user);
+  }
+
+  /** Just the saved ids, so every heart on a page can show its state from one request. */
+  @Get('favorites/ids')
+  async favoriteIds(@CurrentUser() u: AuthUser) {
+    const rows = await this.db.select({ kind: favorites.kind, refId: favorites.refId }).from(favorites).where(eq(favorites.userId, u.id));
+    return { stores: rows.filter((r) => r.kind === 'store').map((r) => r.refId), items: rows.filter((r) => r.kind === 'item').map((r) => r.refId) };
+  }
+
+  /** Saved stores and items, newest first. Closed-down stores and removed items are left out. */
+  @Get('favorites')
+  async favoritesList(@CurrentUser() u: AuthUser) {
+    const rows = await this.db.select().from(favorites).where(eq(favorites.userId, u.id)).orderBy(desc(favorites.id));
+    const storeIds = rows.filter((r) => r.kind === 'store').map((r) => r.refId);
+    const itemIds = rows.filter((r) => r.kind === 'item').map((r) => r.refId);
+    const savedStores = storeIds.length
+      ? await this.db.select(publicStore).from(stores).where(and(inArray(stores.id, storeIds), eq(stores.status, 'approved')))
+      : [];
+    const savedItems = itemIds.length
+      ? await this.db.select({ item: items, storeName: stores.name, storeOpen: stores.isOpen }).from(items)
+        .innerJoin(stores, eq(stores.id, items.storeId))
+        .where(and(inArray(items.id, itemIds), eq(items.available, true), eq(stores.status, 'approved')))
+      : [];
+    const order = (ids: number[]) => (a: { id: number }, b: { id: number }) => ids.indexOf(a.id) - ids.indexOf(b.id);
+    return {
+      stores: savedStores
+        .map(({ ratingSum, ratingCount, ...s }) => ({ ...s, rating: ratingCount ? Math.round((ratingSum / ratingCount) * 10) / 10 : null }))
+        .sort(order(storeIds)),
+      items: savedItems.map(({ item, storeName, storeOpen }) => ({ ...item, storeName, storeOpen })).sort(order(itemIds)),
+    };
+  }
+
+  @Put('favorites/:kind/:id')
+  async addFavorite(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @Param('id', ParseIntPipe) id: number) {
+    if (kind !== 'store' && kind !== 'item') throw new NotFoundException();
+    const [exists] = kind === 'store'
+      ? await this.db.select({ id: stores.id }).from(stores).where(and(eq(stores.id, id), eq(stores.status, 'approved')))
+      : await this.db.select({ id: items.id }).from(items).where(eq(items.id, id));
+    if (!exists) throw new NotFoundException(kind === 'store' ? 'Store not found' : 'Item not found');
+    const [{ n }] = await this.db.select({ n: sql<number>`count(*)::int` }).from(favorites).where(eq(favorites.userId, u.id));
+    if (n >= 500) throw new BadRequestException('You can save up to 500 stores and items. Remove some first.');
+    await this.db.insert(favorites).values({ userId: u.id, kind, refId: id }).onConflictDoNothing();
+    return { ok: true };
+  }
+
+  @Delete('favorites/:kind/:id')
+  async removeFavorite(@CurrentUser() u: AuthUser, @Param('kind') kind: string, @Param('id', ParseIntPipe) id: number) {
+    await this.db.delete(favorites).where(and(eq(favorites.userId, u.id), eq(favorites.kind, kind), eq(favorites.refId, id)));
+    return { ok: true };
   }
 
   @Post('password')

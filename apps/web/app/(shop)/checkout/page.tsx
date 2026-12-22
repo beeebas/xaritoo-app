@@ -28,6 +28,8 @@ export default function CheckoutPage() {
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState('');
   const [tip, setTip] = useState('0');
+  const [notice, setNotice] = useState('');
+  useEffect(() => { setNotice(new URLSearchParams(window.location.search).get('note') ?? ''); }, []);
   const [note, setNote] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [qErr, setQErr] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export default function CheckoutPage() {
   return (
     <div className="grid gap-4 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
       <h1 className="text-2xl font-bold lg:col-span-2">Checkout</h1>
+      {notice && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-2" role="status">{notice}.</p>}
       <div className="space-y-4">
         <AddressBook onChange={onAddr} />
         <div className="space-y-3 rounded-xl bg-white p-5">

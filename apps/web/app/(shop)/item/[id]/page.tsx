@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { HeartButton } from '@/lib/favorites';
 import { notFound, permanentRedirect } from 'next/navigation';
 import BuyBox from '@/components/BuyBox';
 import ProductCard, { ProductHit } from '@/components/ProductCard';
@@ -112,7 +113,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           {(d.brand || i.category) && (
             <p className="text-sm font-semibold text-brand-text">{d.brand ?? i.category?.name}</p>
           )}
-          <h1 className="mt-1 text-[24px] font-bold leading-tight tracking-tight lg:text-[30px]">{i.name}</h1>
+          <div className="mt-1 flex items-start justify-between gap-3">
+            <h1 className="text-[24px] font-bold leading-tight tracking-tight lg:text-[30px]">{i.name}</h1>
+            <HeartButton kind="item" id={i.id} name={i.name} className="shrink-0 border border-line shadow-none" />
+          </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
             {d.unit && <span>{d.unit}</span>}
             {i.store.rating !== null && <span><span className="text-brand">★</span> {i.store.rating} store rating</span>}

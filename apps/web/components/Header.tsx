@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
 import { useCart } from '@/lib/cart';
-import { useMe } from '@/lib/hooks';
-import { IconCart, IconClose, IconMenu, IconSearch, IconUser, Logo } from './icons';
+import { useLocation, useMe } from '@/lib/hooks';
+import { money } from '@/lib/format';
+import { itemPath } from '@/lib/slug';
+import { IconCart, IconClock, IconClose, IconMenu, IconSearch, IconStore, IconUser, Logo } from './icons';
 import BottomNav from './BottomNav';
 
 type PublicSettings = { business: { name: string; logoUrl: string; primaryColor: string } };
@@ -87,29 +89,135 @@ function NavLinksLive({ nav }: { nav: NavItem[] }) {
   return <NavLinks nav={nav} module={useSearchParams().get('module')} />;
 }
 
+const RECENT_KEY = 'xr.recent.v1';
+const POPULAR = ['Momo', 'Rice', 'Eggs', 'Tea', 'Chicken', 'Shoes'];
+type Suggest = { stores: { id: number; name: string; address: string; logoUrl: string | null }[]; items: { id: number; name: string; storeName: string; imageUrl: string | null; price: number; discountPrice: number | null }[] };
+
+function readRecent(): string[] {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); } catch { return []; }
+}
+function saveRecent(term: string) {
+  try {
+    const list = [term, ...readRecent().filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* private mode */ }
+}
+
+/**
+ * Search with a dropdown: recent and popular searches when empty, live store and item
+ * matches while typing. Arrow keys move, Enter opens, Escape closes.
+ */
 function SearchBox({ className = '' }: { className?: string }) {
   const router = useRouter();
   const params = useSearchParams();
+  const loc = useLocation();
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [hits, setHits] = useState<Suggest | null>(null);
+  const [active, setActive] = useState(-1);
+  const box = useRef<HTMLFormElement>(null);
   useEffect(() => { setQ(params.get('q') ?? ''); }, [params]);
+  useEffect(() => {
+    const term = q.trim();
+    if (!open || term.length < 2 || !loc) { setHits(null); return; }
+    const t = setTimeout(() => {
+      api<Suggest>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=${encodeURIComponent(term)}`)
+        .then((r) => setHits({ stores: r.stores.slice(0, 3), items: r.items.slice(0, 5) }))
+        .catch(() => setHits(null));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, open, loc]);
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+
+  const go = (href: string, term?: string) => {
+    if (term) saveRecent(term);
+    setOpen(false);
+    setActive(-1);
+    (document.activeElement as HTMLElement | null)?.blur();
+    router.push(href);
+  };
+  const searchFor = (term: string) => go(`/search?q=${encodeURIComponent(term)}`, term);
+  const typing = q.trim().length >= 2;
+  const options: { key: string; href: string; term?: string; node: React.ReactNode }[] = typing
+    ? [
+      ...(hits?.stores ?? []).map((st) => ({ key: `s${st.id}`, href: `/store/${st.id}`, term: q.trim(), node: (
+        <><span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg">{st.logoUrl ? <img src={st.logoUrl} alt="" className="h-full w-full object-cover" /> : <IconStore className="h-5 w-5 text-slate" />}</span>
+          <span className="min-w-0"><span className="block truncate font-medium">{st.name}</span><span className="block truncate text-xs text-slate">Store, {st.address}</span></span></>
+      ) })),
+      ...(hits?.items ?? []).map((it) => ({ key: `i${it.id}`, href: itemPath(it), term: q.trim(), node: (
+        <><span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-bg">{it.imageUrl && <img src={it.imageUrl.replace('w=800', 'w=120')} alt="" className="h-full w-full object-cover" />}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{it.name}</span><span className="block truncate text-xs text-slate">{it.storeName}</span></span>
+          <span className="shrink-0 text-sm font-semibold text-brand-text">{money(it.discountPrice ?? it.price)}</span></>
+      ) })),
+      { key: 'all', href: `/search?q=${encodeURIComponent(q.trim())}`, term: q.trim(), node: <span className="font-medium text-brand-text">See all results for &ldquo;{q.trim()}&rdquo;</span> },
+    ]
+    : recent.map((r) => ({ key: `r${r}`, href: `/search?q=${encodeURIComponent(r)}`, term: r, node: <><IconClock className="h-4 w-4 shrink-0 text-slate" /><span className="truncate">{r}</span></> }));
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { setOpen(false); return; }
+    if (!open || !options.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % options.length); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a <= 0 ? options.length - 1 : a - 1)); }
+    if (e.key === 'Enter' && active >= 0) { e.preventDefault(); go(options[active].href, options[active].term); }
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const term = q.trim();
-    if (term) router.push(`/search?q=${encodeURIComponent(term)}`);
+    if (term) searchFor(term);
   };
+
   return (
-    <form role="search" onSubmit={submit} className={`flex h-11 items-center rounded-full border-2 border-brand bg-white ${className}`}>
-            <label htmlFor="global-search" className="sr-only">Search stores and items</label>
+    <form ref={box} role="search" onSubmit={submit} className={`relative flex h-11 items-center rounded-full border-2 border-brand bg-white focus-within:shadow-[0_0_0_4px_var(--brand-soft)] ${className}`}>
+      <label htmlFor="global-search" className="sr-only">Search stores and items</label>
       <input
         id="global-search"
         type="search"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="search-suggest"
+        aria-autocomplete="list"
+        aria-activedescendant={active >= 0 && options[active] ? `sg-${options[active].key}` : undefined}
+        autoComplete="off"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onFocus={() => { setRecent(readRecent()); setOpen(true); }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(-1); }}
+        onKeyDown={onKey}
         placeholder="Search momo, rice, shoes, stores…"
-        className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-slate"
+        className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-slate focus-visible:outline-none"
         maxLength={60}
       />
       <button type="submit" className="mr-1 flex h-8 w-12 items-center justify-center rounded-full bg-brand text-ink" aria-label="Search"><IconSearch className="h-4 w-4" /></button>
+      {open && (
+        <div id="search-suggest" role="listbox" className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-white p-2 shadow-[0_18px_40px_rgba(16,40,74,.16)] animate-[fade_.12s_ease]">
+          {!typing && recent.length > 0 && (
+            <div className="flex items-center justify-between px-3 pb-1 pt-1 text-xs font-semibold text-slate">
+              Recent searches
+              <button type="button" className="font-medium hover:underline" onClick={() => { try { localStorage.removeItem(RECENT_KEY); } catch { /* ignore */ } setRecent([]); }}>Clear</button>
+            </div>
+          )}
+          {options.map((o, i) => (
+            <button type="button" key={o.key} id={`sg-${o.key}`} role="option" aria-selected={i === active}
+              onMouseEnter={() => setActive(i)} onClick={() => go(o.href, o.term)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[15px] ${i === active ? 'bg-bg' : ''}`}>
+              {o.node}
+            </button>
+          ))}
+          {typing && hits && !hits.stores.length && !hits.items.length && <p className="px-3 py-2 text-sm text-slate">No quick matches. Press Enter to search everything.</p>}
+          {!typing && (
+            <div className="px-3 pb-2 pt-2">
+              <div className="mb-2 text-xs font-semibold text-slate">Popular right now</div>
+              <div className="flex flex-wrap gap-2">
+                {POPULAR.map((p) => <button type="button" key={p} onClick={() => searchFor(p)} className="rounded-full bg-bg px-3 py-1.5 text-sm hover:bg-brand-soft">{p}</button>)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </form>
   );
 }
@@ -136,6 +244,7 @@ export default function Header() {
   const account = [
     { href: '/account', label: 'Account', show: !!me },
     { href: '/orders', label: 'My orders', show: !!me },
+    { href: '/saved', label: 'Saved', show: !!me },
     { href: '/wallet', label: 'Wallet', show: !!me },
     { href: '/vendor', label: me?.role === 'vendor' ? 'My store' : 'Sell on Xaritoo', show: true },
     { href: '/rider', label: me?.role === 'rider' ? 'Rider app' : 'Ride with Xaritoo', show: true },

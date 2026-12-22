@@ -15,7 +15,7 @@ class StoreQuery {
   @IsOptional() @IsString() @MaxLength(60) q?: string;
 }
 
-const publicStore = {
+export const publicStore = {
   id: stores.id, name: stores.name, slug: stores.slug, moduleId: stores.moduleId, zoneId: stores.zoneId,
   address: stores.address, lat: stores.lat, lng: stores.lng, logoUrl: stores.logoUrl, coverUrl: stores.coverUrl,
   isOpen: stores.isOpen, minOrder: stores.minOrder, prepMinutes: stores.prepMinutes,

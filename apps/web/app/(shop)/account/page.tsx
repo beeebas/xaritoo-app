@@ -30,6 +30,7 @@ export default function AccountPage() {
 
   const links = [
     { href: '/orders', label: 'My orders' },
+    { href: '/saved', label: 'Saved stores and items' },
     { href: '/wallet', label: 'Wallet and points' },
     { href: '/vendor', label: me.role === 'vendor' ? 'My store' : 'Sell on Xaritoo' },
     { href: '/rider', label: me.role === 'rider' ? 'Rider app' : 'Ride with Xaritoo' },

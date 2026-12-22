@@ -57,7 +57,7 @@ export default function Footer() {
   const signedOutOnly = new Set(['/login', '/signup']);
   const cols = [shop, ...COLS].map((c) => c.title !== 'Your account' ? c : {
     ...c,
-    links: me ? [{ label: 'Account', href: '/account' }, ...c.links.filter((l) => !signedOutOnly.has(l.href ?? ''))] : c.links,
+    links: me ? [{ label: 'Account', href: '/account' }, { label: 'Saved', href: '/saved' }, ...c.links.filter((l) => !signedOutOnly.has(l.href ?? ''))] : c.links,
   });
   return (
     <footer className="mt-6 border-t border-line bg-white">

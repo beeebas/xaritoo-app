@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { money } from '@/lib/format';
 import { IconBag } from './icons';
 import { itemPath } from '@/lib/slug';
+import { HeartButton } from '@/lib/favorites';
 
 export type ProductHit = {
   id: number; storeId: number; storeName: string; storeOpen: boolean; name: string;
@@ -18,7 +19,7 @@ export default function ProductCard({ p }: { p: ProductHit }) {
         {p.imageUrl
           ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt={p.name} className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" loading="lazy" />
           : <div className="flex h-full items-center justify-center text-line"><IconBag className="h-10 w-10" /></div>}
-        
+        <HeartButton kind="item" id={p.id} name={p.name} size="sm" className="absolute right-2 top-2" />
       </div>
       <div className="flex flex-1 flex-col p-2.5">
         <div className="line-clamp-2 min-h-[2.6em] text-[14px] leading-[1.3]">{p.name}</div>
