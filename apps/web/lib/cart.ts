@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-export type CartLine = { key: string; itemId: number; name: string; unitPrice: number; quantity: number; variation?: string; addons?: string[] };
+export type CartLine = { key: string; itemId: number; name: string; unitPrice: number; quantity: number; variation?: string; addons?: string[]; imageUrl?: string | null; listPrice?: number };
 /** Items from one store. The cart can hold several of these at once. */
 export type Bag = { storeId: number; storeName: string; lines: CartLine[] };
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Cover from '@/components/Cover';
 import { HeartButton } from '@/lib/favorites';
 import ItemReviews, { ReviewPage, Stars } from '@/components/ItemReviews';
 import { TrackView } from '@/lib/recent';
@@ -116,7 +117,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         <div className="overflow-hidden rounded-xl bg-bg">
           {i.imageUrl
             ? <img src={big(i.imageUrl, 900)!} alt={i.name} className="aspect-square h-full w-full object-cover" />
-            : <div className="flex aspect-square items-center justify-center text-line"><IconStore className="h-20 w-20" /></div>}
+            : <div className="aspect-square"><Cover name={i.name} size="lg" /></div>}
         </div>
 
         <div className="min-w-0">

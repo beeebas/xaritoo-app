@@ -56,6 +56,19 @@ function ModuleTop({ slug }: { slug: string }) {
 }
 
 
+type Sort = 'near' | 'fast' | 'fee' | 'top';
+const SORTS: [Sort, string][] = [['near', 'Nearest'], ['fast', 'Fastest'], ['fee', 'Lowest delivery'], ['top', 'Top rated']];
+/** Sponsored stores stay first (the API pins them); the rest follow the chosen order. */
+function arrange(list: Store[], sort: Sort, openOnly: boolean) {
+  const rest = list.filter((s) => !openOnly || s.isOpen);
+  const key: Record<Sort, (s: Store) => number> = {
+    near: (s) => s.distanceKm, fast: (s) => s.etaMinutes, fee: (s) => s.deliveryFee, top: (s) => -(s.rating ?? 0),
+  };
+  const pinned = rest.filter((s) => s.sponsored);
+  const others = rest.filter((s) => !s.sponsored).sort((a, b) => key[sort](a) - key[sort](b) || Number(b.isOpen) - Number(a.isOpen));
+  return [...pinned, ...others];
+}
+
 function Home() {
   const params = useSearchParams();
   const loc = useLocation();
@@ -64,6 +77,8 @@ function Home() {
   const [stores, setStores] = useState<Store[] | null>(null);
   const [q, setQ] = useState('');
   const [typed, setTyped] = useState('');
+  const [sort, setSort] = useState<Sort>('near');
+  const [openOnly, setOpenOnly] = useState(false);
   useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
 
   useEffect(() => {
@@ -122,11 +137,23 @@ function Home() {
       {module && (
         <>
           <ModuleTop slug={module} />
-          <input className="input rounded-full py-3 text-base" placeholder="Search restaurants and stores" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search stores" />
-          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>{q ? `No stores match "${q}".` : 'No stores here yet. New stores join every week.'}</Empty> : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {stores.map((s) => <StoreCard key={s.id} s={s} />)}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <input className="input rounded-full py-3 text-base lg:max-w-md" placeholder="Search restaurants and stores" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search stores" />
+            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0" role="group" aria-label="Sort stores">
+              {SORTS.map(([k, label]) => (
+                <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}
+                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${sort === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}>{label}</button>
+              ))}
+              <button aria-pressed={openOnly} onClick={() => setOpenOnly((v) => !v)}
+                className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${openOnly ? 'border-success bg-[#E7F6EC] text-success' : 'border-line bg-white text-ink hover:border-ink'}`}>Open now</button>
             </div>
+          </div>
+          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>{q ? `No stores match "${q}".` : 'No stores here yet. New stores join every week.'}</Empty> : (
+            arrange(stores, sort, openOnly).length ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {arrange(stores, sort, openOnly).map((s) => <StoreCard key={s.id} s={s} />)}
+              </div>
+            ) : <Empty>No stores are open right now. Turn off &ldquo;Open now&rdquo; to see all of them.</Empty>
           )}
         </>
       )}

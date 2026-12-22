@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Cover from '@/components/Cover';
 import { money } from '@/lib/format';
 import { IconBag, IconStore } from './icons';
 import { itemPath } from '@/lib/slug';
@@ -26,7 +27,7 @@ export default function ProductCard({ p, deal = false }: { p: ProductHit; deal?:
       <div className="relative aspect-square overflow-hidden bg-bg">
         {p.imageUrl
           ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt={p.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" loading="lazy" />
-          : <div className="flex h-full items-center justify-center text-line"><IconBag className="h-10 w-10" /></div>}
+          : <Cover name={p.name} />}
         {off > 0 && <span className="absolute left-2 top-2 rounded-md bg-crimson px-1.5 py-0.5 text-[12px] font-bold leading-tight text-white">-{off}%</span>}
         {p.storeOpen === false && <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1 text-center text-[11px] font-semibold text-white">Store closed now</span>}
         <HeartButton kind="item" id={p.id} name={p.name} size="sm" className="absolute right-2 top-2" />

@@ -7,7 +7,7 @@ import { money } from '@/lib/format';
 
 type Opt = { name: string; price: number };
 type Props = {
-  item: { id: number; name: string; price: number; discountPrice: number | null; variations: Opt[]; addons: Opt[]; stock: number | null; details?: { rx?: boolean; minQty?: number; durationMin?: number } };
+  item: { id: number; name: string; imageUrl?: string | null; price: number; discountPrice: number | null; variations: Opt[]; addons: Opt[]; stock: number | null; details?: { rx?: boolean; minQty?: number; durationMin?: number } };
   store: { id: number; name: string; isOpen: boolean; isDemo?: boolean };
   /** goods or booking; booking items are booked for a time at checkout. */
   kind?: string;
@@ -31,7 +31,7 @@ export default function BuyBox({ item, store, kind }: Props) {
 
   const add = () => {
     for (let i = 0; i < qty; i++) {
-      addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons });
+      addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons, imageUrl: item.imageUrl, listPrice: !variation && !addons?.length && item.discountPrice != null && item.discountPrice < item.price ? item.price : undefined });
     }
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);

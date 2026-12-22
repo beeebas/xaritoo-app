@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Cover from '@/components/Cover';
 import { money } from '@/lib/format';
 import type { StoreCard as Store } from '@/lib/types';
 import { IconStore } from './icons';
@@ -12,11 +13,7 @@ export default function StoreCard({ s }: { s: Store }) {
       className={`group flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-[var(--shadow-card)] ${s.isOpen ? '' : 'opacity-70'}`}
     >
       <div className="relative aspect-[16/9] bg-bg bg-cover bg-center" style={s.coverUrl ? { backgroundImage: `url(${s.coverUrl})` } : undefined}>
-        {!s.coverUrl && (
-          <div className="flex h-full items-center justify-center text-line">
-            <IconStore className="h-12 w-12" />
-          </div>
-        )}
+        {!s.coverUrl && <Cover name={s.name} size="lg" />}
         <span className={`absolute left-3 top-3 rounded-md px-2 py-1 text-xs font-semibold ${s.isOpen ? 'bg-white text-ink' : 'bg-ink text-white'}`}>
           {s.isOpen ? (s.etaMinutes != null ? `${s.etaMinutes} min` : 'Open now') : 'Closed now'}
         </span>

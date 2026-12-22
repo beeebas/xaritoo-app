@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Cover from '@/components/Cover';
 import { HeartButton } from '@/lib/favorites';
 import { use, useEffect, useMemo, useState } from 'react';
 import { IconCart, IconClose, IconPin, IconSearch, IconStore } from '@/components/icons';
@@ -96,7 +97,7 @@ function OptionsDialog({ store, item, onClose }: { store: StoreDetail; item: Ite
             <button
               className="btn-primary h-11 flex-1"
               onClick={() => {
-                for (let i = 0; i < qty; i++) addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons });
+                for (let i = 0; i < qty; i++) addToCart(store, { itemId: item.id, name: item.name + (variation ? ` (${variation})` : ''), unitPrice: unit, variation, addons, imageUrl: item.imageUrl });
                 onClose();
               }}
             >
@@ -120,7 +121,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
   const add = () => {
     if (hasOptions) return onOptions(item);
     // Wholesale items go in at their minimum quantity.
-    for (let n = 0; n < minQty; n++) addToCart(store, { itemId: item.id, name: item.name, unitPrice: item.discountPrice ?? item.price });
+    for (let n = 0; n < minQty; n++) addToCart(store, { itemId: item.id, name: item.name, unitPrice: item.discountPrice ?? item.price, imageUrl: item.imageUrl, listPrice: item.discountPrice != null && item.discountPrice < item.price ? item.price : undefined });
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);
   };
@@ -149,7 +150,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
           <div className="aspect-square overflow-hidden rounded-[10px] bg-bg">
             {item.imageUrl
               ? <img src={item.imageUrl.replace('w=800', 'w=320')} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
-              : <div className="flex h-full items-center justify-center text-line"><IconStore className="h-8 w-8" /></div>}
+              : <Cover name={item.name} />}
           </div>
           <button
             className="absolute -bottom-3 left-1/2 w-[84%] -translate-x-1/2 rounded-full bg-brand py-1.5 text-sm font-bold text-ink shadow-[0_4px_12px_rgba(250,129,47,.35)] hover:bg-brand-deep disabled:cursor-not-allowed disabled:bg-line disabled:text-slate disabled:shadow-none"
@@ -203,11 +204,12 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
       {/* Store header */}
       <div className="overflow-hidden rounded-2xl bg-white">
         <div className="relative h-40 bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
-          <div className="absolute inset-0 bg-gradient-to-t from-ink/50 to-transparent" />
+          {!data.coverUrl && <Cover name={data.name} size="lg" className="opacity-90" />}
+          {data.coverUrl && <div className="absolute inset-0 bg-gradient-to-t from-ink/50 to-transparent" />}
         </div>
         <div className="flex flex-wrap items-end gap-4 px-5 pb-5 sm:px-8">
           <div className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-white bg-bg shadow-[var(--shadow-card)]">
-            {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <IconStore className="h-9 w-9 text-slate" />}
+            {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <Cover name={data.name} size="sm" />}
           </div>
           <div className="min-w-0 flex-1 pt-3">
             <div className="flex items-center gap-3"><h1 className="text-[26px] font-bold tracking-tight">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
