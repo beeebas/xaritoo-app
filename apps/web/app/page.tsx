@@ -42,7 +42,7 @@ function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
   const fg = p.textColor ?? inkOn(bg);
   const btn = fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink';
   return (
-    <PromoLink p={p} className="relative grid min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10 xl:grid-cols-[1.35fr_1fr] xl:p-8" style={{ background: bg, color: fg }}>
+    <PromoLink p={p} className="relative grid h-full min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10 xl:grid-cols-[1.35fr_1fr] xl:p-8" style={{ background: bg, color: fg }}>
       <div className="animate-[fade_.4s_ease]">
         {p.sponsored && <div className="mb-2"><SponsoredTag light /></div>}
         <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px] xl:text-[32px]">{p.title}</h2>
@@ -78,7 +78,7 @@ function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
   const k = i % slides.length;
   const pool = hits?.items ?? [];
   return (
-    <div className="relative overflow-hidden rounded-2xl" aria-roledescription="carousel"
+    <div className="relative h-full overflow-hidden rounded-2xl" aria-roledescription="carousel"
       onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}
       onFocus={() => { paused.current = true; }} onBlur={() => { paused.current = false; }}>
       <Slide key={slides[k].id} p={slides[k]} pics={pool.slice(k * 3, k * 3 + 3)} />
