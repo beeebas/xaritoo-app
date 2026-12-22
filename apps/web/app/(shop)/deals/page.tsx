@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHead, TINT } from '@/components/Ridge';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
@@ -58,10 +59,15 @@ export default function DealsPage() {
 
   return (
     <div className="space-y-6 py-2">
-      <div>
-        <h1 className="display text-[26px] font-bold lg:text-[32px]">Deals</h1>
-        <p className="text-slate">Discounts from stores near you, biggest saving first.</p>
-      </div>
+      <PageHead title="Deals near you" text="Price cuts from stores in your city, biggest saving first." tint={TINT.apricot}>
+        {data && data.items.length > 0 && (
+          <ul className="flex flex-wrap gap-2 text-sm">
+            <li className="rounded-full bg-white px-3.5 py-1.5"><b>{data.items.length}</b> items on sale</li>
+            <li className="rounded-full bg-white px-3.5 py-1.5">Up to <b className="text-crimson">{Math.max(...data.items.map((d) => d.percentOff))}% off</b></li>
+            {!!data.coupons.length && <li className="rounded-full bg-white px-3.5 py-1.5"><b>{data.coupons.length}</b> checkout {data.coupons.length === 1 ? 'code' : 'codes'}</li>}
+          </ul>
+        )}
+      </PageHead>
 
       {!!data?.coupons.length && (
         <section aria-labelledby="codes">
@@ -76,7 +82,7 @@ export default function DealsPage() {
           <div className="flex gap-2" role="group" aria-label="Minimum discount">
             {[0, 10, 20, 30].map((n) => (
               <button key={n} onClick={() => setMin(n)} aria-pressed={min === n}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${min === n ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${min === n ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}>
                 {n ? `${n}%+ off` : 'All'}
               </button>
             ))}

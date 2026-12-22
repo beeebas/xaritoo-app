@@ -7,6 +7,7 @@ import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd } from '@/components/ProductCard';
 import Cover from '@/components/Cover';
+import { Ridge } from '@/components/Ridge';
 import { itemPath } from '@/lib/slug';
 import { money } from '@/lib/format';
 import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from '@/components/icons';
@@ -155,19 +156,6 @@ function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
         </div>
       </div>
     </section>
-  );
-}
-
-/**
- * Xaritoo's section edge: a Himalayan ridge on the panel's top-right corner, from the
- * mountains in the logo. The highest peak carries a snowcap.
- */
-function Ridge({ color }: { color: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 440 72" className="pointer-events-none absolute right-6 top-0 h-[46px] w-[280px] -translate-y-[98%] sm:right-10 sm:h-[72px] sm:w-[440px]">
-      <path d="M0 72 L58 40 L88 50 L150 8 L186 34 L212 22 L262 52 L300 30 L344 56 L372 46 L440 72 Z" fill={color} />
-      <path d="M150 8 L166 20 L158 18 L151 25 L143 18 L136 20 Z M300 30 L310 37 L304 36 L299 40 L294 36 L290 37 Z" fill="#fff" opacity=".95" />
-    </svg>
   );
 }
 

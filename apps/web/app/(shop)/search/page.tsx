@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHead, TINT } from '@/components/Ridge';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
@@ -85,8 +86,7 @@ function Results() {
 
   return (
     <div>
-      <h1 className="text-[26px] font-bold tracking-tight">Results for “{q}”</h1>
-      <p className="mt-1 text-slate">From stores that deliver to you.</p>
+      <PageHead title={<>Results for &ldquo;{q}&rdquo;</>} text={res ? `${res.items.length} ${res.items.length === 1 ? 'item' : 'items'} and ${res.stores.length} ${res.stores.length === 1 ? 'store' : 'stores'} that deliver to you.` : 'From stores that deliver to you.'} tint={TINT.river} />
 
       {!res ? (
         <div className="mt-8 space-y-3" aria-busy="true">

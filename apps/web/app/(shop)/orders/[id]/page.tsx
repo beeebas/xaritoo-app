@@ -10,6 +10,8 @@ import { useApi, useMe } from '@/lib/hooks';
 import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 import OrderAgain from '@/components/OrderAgain';
+import Cover from '@/components/Cover';
+import { IconBox } from '@/components/icons';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
@@ -18,7 +20,8 @@ type Detail = {
   subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number;
   dropLine: string; dropLat: number; dropLng: number; pickupLat: number; pickupLng: number;
   deliveryOtp?: string; pickupOtp?: string | null; cancelReason: string | null; rated: boolean; scheduledFor?: string | null; prescriptionUrl?: string | null;
-  items: { id: number; itemId: number; name: string; variation: string | null; quantity: number; lineTotal: number }[];
+  items: { id: number; itemId: number; name: string; variation: string | null; quantity: number; lineTotal: number; imageUrl?: string | null }[];
+  store?: { id: number; name: string; address: string; logoUrl: string | null; coverUrl: string | null } | null;
   timeline: { id: number; status: string; createdAt: string; note: string | null }[];
   rider: { name: string | null; phone: string; vehicleNumber: string | null; lat: number | null; lng: number | null } | null;
 };
@@ -61,6 +64,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const [itemStars, setItemStars] = useState<Record<number, number>>({});
   const [itemNotes, setItemNotes] = useState<Record<number, string>>({});
   const a = useAction();
+  const [placedFlag, setPlacedFlag] = useState(false);
+  useEffect(() => { setPlacedFlag(new URLSearchParams(window.location.search).get('placed') === '1'); }, []);
 
   useEffect(() => {
     const t = getTokens();
@@ -78,36 +83,56 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const riderPos = rider ?? (data.rider?.lat != null && data.rider?.lng != null ? { lat: data.rider.lat, lng: data.rider.lng } : null);
   const active = !['delivered', 'cancelled', 'rejected'].includes(data.status);
   const stepIndex = STEPS.indexOf(data.status);
+  const justPlaced = placedFlag && ['placed', 'pending_payment'].includes(data.status);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-4">
-        <div className="card space-y-3">
-          <div className="flex items-center justify-between">
-            <h1 className="text-lg font-bold">{data.type === 'parcel' ? 'Parcel' : 'Order'} {data.code}</h1>
-            <Status value={data.status} />
+        {justPlaced && (
+          <div className="flex items-center gap-3 rounded-2xl bg-[#E7F6EC] px-4 py-3 text-success" role="status">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success text-white"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12 5 5 9-10" /></svg></span>
+            <div><b className="block text-[16px]">Order placed. Thank you{me?.name ? `, ${me.name.split(' ')[0]}` : ''}!</b><span className="text-sm text-ink/70">We sent it to {data.store?.name ?? 'the store'}. This page updates by itself.</span></div>
+          </div>
+        )}
+        <div className="relative overflow-hidden rounded-2xl bg-ink p-5 text-white sm:p-6">
+          <svg aria-hidden viewBox="0 0 440 72" className="pointer-events-none absolute -right-6 bottom-0 h-[72px] w-[440px] opacity-[.12]"><path d="M0 72 L58 40 L88 50 L150 8 L186 34 L212 22 L262 52 L300 30 L344 56 L372 46 L440 72 Z" fill="#FA812F" /></svg>
+          <div className="relative flex items-start gap-4">
+            <span className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-white/10">
+              {data.store?.logoUrl ? <img src={data.store.logoUrl} alt="" className="h-full w-full object-cover" /> : data.store ? <Cover name={data.store.name} size="sm" /> : <span className="flex h-full items-center justify-center text-brand"><IconBox className="h-6 w-6" /></span>}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="text-[15px] font-semibold text-white/80">{data.type === 'parcel' ? 'Parcel' : data.store?.name ?? 'Order'} <span className="font-normal text-white/50">| {data.code}</span></h1>
+                <Status value={data.status} />
+              </div>
+              <p className="mt-1 text-[22px] font-bold leading-tight sm:text-[26px]">{NOW[data.status]?.(data.type === 'parcel') ?? STATUS_LABEL[data.status]}</p>
+            </div>
           </div>
           {data.scheduledFor && (
-            <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Visit booked for <b>{new Date(data.scheduledFor).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' })}</b></p>
+            <p className="relative mt-4 rounded-xl bg-white/10 px-3 py-2.5 text-sm">Visit booked for <b>{new Date(data.scheduledFor).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' })}</b></p>
           )}
-          <p className="text-[17px] font-semibold">{NOW[data.status]?.(data.type === 'parcel') ?? STATUS_LABEL[data.status]}</p>
           {active && stepIndex >= 0 && (
-            <ol className="grid grid-cols-6 gap-1" aria-label="Order progress">
+            <ol className="relative mt-5 grid grid-cols-6 gap-1.5" aria-label="Order progress">
               {STEPS.map((st, i) => (
                 <li key={st} aria-current={i === stepIndex ? 'step' : undefined}>
-                  <div className={`h-1.5 rounded-full ${i <= stepIndex ? 'bg-brand' : 'bg-line'}`} />
-                  <div className={`mt-1 whitespace-nowrap text-[11px] ${i === stepIndex ? 'font-semibold text-ink' : `hidden sm:block ${i < stepIndex ? 'text-slate' : 'text-slate/60'}`}`}>{STEP_LABEL[st]}</div>
+                  <div className={`h-1.5 rounded-full ${i < stepIndex ? 'bg-brand' : i === stepIndex ? 'animate-pulse bg-brand' : 'bg-white/15'}`} />
+                  <div className={`mt-1.5 whitespace-nowrap text-[11px] ${i === stepIndex ? 'font-bold text-white' : `hidden sm:block ${i < stepIndex ? 'text-white/70' : 'text-white/40'}`}`}>{STEP_LABEL[st]}</div>
                 </li>
               ))}
             </ol>
           )}
-          {data.cancelReason && <p className="text-sm text-stone-600">Reason: {data.cancelReason}. {data.paymentStatus === 'refunded' && 'Your money is back in your wallet.'}</p>}
           {active && data.deliveryOtp && (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm">
-              Give this code to the rider at delivery: <b className="text-lg tracking-widest">{data.deliveryOtp}</b>
-              {data.type === 'parcel' && data.pickupOtp && <div>Pickup code for the sender: <b className="tracking-widest">{data.pickupOtp}</b></div>}
+            <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3.5 text-ink">
+              <span className="text-sm"><b className="block">Handover code</b><span className="text-slate">Tell it to the rider only when your order is in your hands.</span></span>
+              <span className="flex gap-1.5" aria-label={`Code ${data.deliveryOtp.split('').join(' ')}`}>
+                {data.deliveryOtp.split('').map((d, k) => <span key={k} className="flex h-11 w-9 items-center justify-center rounded-lg bg-brand-soft text-[22px] font-bold tabular-nums text-brand-text">{d}</span>)}
+              </span>
+              {data.type === 'parcel' && data.pickupOtp && <span className="w-full text-sm">Pickup code for the sender: <b className="tracking-widest">{data.pickupOtp}</b></span>}
             </div>
           )}
+        </div>
+        <div className="card space-y-3 empty:hidden">
+          {data.cancelReason && <p className="text-sm text-stone-600">Reason: {data.cancelReason}. {data.paymentStatus === 'refunded' && 'Your money is back in your wallet.'}</p>}
           {data.status === 'pending_payment' && (
             <div className="flex gap-2">
               {(['esewa', 'khalti'] as const).map((g) => (
@@ -140,7 +165,19 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
       </div>
       <aside className="space-y-4">
         <div className="card space-y-1 text-sm">
-          {data.items.map((i) => <div key={i.id} className="flex justify-between"><span>{i.quantity} × {i.name}{i.variation ? ` (${i.variation})` : ''}</span><span>{money(i.lineTotal)}</span></div>)}
+          <h2 className="pb-1 text-[16px] font-bold">{data.type === 'parcel' ? 'Charges' : `Your items (${data.items.reduce((n, i) => n + i.quantity, 0)})`}</h2>
+          {data.items.length > 0 && (
+            <ul className="space-y-2.5 border-b border-line pb-3">
+              {data.items.map((i) => (
+                <li key={i.id} className="flex items-center gap-3">
+                  <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-bg">{i.imageUrl ? <img src={i.imageUrl.replace('w=800', 'w=120')} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Cover name={i.name} size="sm" />}</span>
+                  <span className="min-w-0 flex-1"><span className="line-clamp-1 font-medium">{i.name}{i.variation ? ` (${i.variation})` : ''}</span><span className="text-xs text-slate">Qty {i.quantity}</span></span>
+                  <span className="tabular-nums">{money(i.lineTotal)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="h-1" />
           {data.packagingFee > 0 && <div className="flex justify-between text-slate"><span>Packaging</span><span>{money(data.packagingFee)}</span></div>}
           <div className="flex justify-between text-slate"><span>Delivery</span><span>{money(data.deliveryFee)}</span></div>
           {data.tip > 0 && <div className="flex justify-between text-slate"><span>Rider tip</span><span>{money(data.tip)}</span></div>}

@@ -192,6 +192,7 @@ export default function CheckoutPage() {
   const sum = (k: keyof Quote) => quotes.reduce((t, q) => t + ((q?.[k] as number) ?? 0), 0);
   const missing = list.map((s) => s.missing).filter(Boolean) as string[];
   const anyBooking = quotes.some((q) => q?.isBooking);
+  const cta = ONLINE.includes(method) ? `Pay with ${METHOD_LABEL[method]}` : anyBooking && !several ? 'Book visit' : several ? `Place ${bags.length} orders` : 'Place order';
 
   const order = () => place.run(async () => {
     const placed: { id: number; storeId: number }[] = [];
@@ -211,11 +212,11 @@ export default function CheckoutPage() {
       if (placed.length) removeBags(placed.map((p) => p.storeId));
     }
     if (ONLINE.includes(method)) await startPayment({ purpose: 'order', gateway: method as 'esewa' | 'khalti', orderId: placed[0].id });
-    else router.push(placed.length === 1 ? `/orders/${placed[0].id}` : '/orders');
+    else router.push(placed.length === 1 ? `/orders/${placed[0].id}?placed=1` : '/orders');
   });
 
   return (
-    <div className="grid gap-4 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
+    <div className="grid gap-4 pb-40 lg:grid-cols-[1fr_380px] lg:pb-0">
       <h1 className="text-2xl font-bold lg:col-span-2">Checkout{several ? <span className="ml-2 text-base font-normal text-slate">{bags.length} stores, one order each</span> : null}</h1>
       {notice && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-2" role="status">{notice}.</p>}
       <div className="min-w-0 space-y-4">
@@ -265,10 +266,17 @@ export default function CheckoutPage() {
         {!addr && <p className="text-sm text-slate">Add a delivery address to see your total.</p>}
         {missing.map((m) => <p key={m} className="text-sm text-amber-800">{m}.</p>)}
         <button className="btn-primary w-full py-3.5 text-base" disabled={!allQuoted || place.busy || missing.length > 0} onClick={order}>
-          {ONLINE.includes(method) ? `Pay with ${METHOD_LABEL[method]}` : anyBooking && !several ? 'Book visit' : several ? `Place ${bags.length} orders` : 'Place order'}
+          {cta}
         </button>
         <ErrorNote error={place.error} />
+        <p className="text-center text-xs text-slate">Pay on arrival or online. Your rider asks for a 4-digit code at the door.</p>
       </aside>
+      <div className="fixed inset-x-0 bottom-[calc(62px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-white/95 px-3 py-2.5 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1"><div className="text-xs text-slate">Total</div><div className="text-[18px] font-bold leading-tight tabular-nums">{allQuoted ? money(sum('total')) : '...'}</div></div>
+          <button className="btn-primary px-6 py-3 text-base" disabled={!allQuoted || place.busy || missing.length > 0} onClick={order}>{cta}</button>
+        </div>
+      </div>
     </div>
   );
 }

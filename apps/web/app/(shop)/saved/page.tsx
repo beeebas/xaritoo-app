@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHead, TINT } from '@/components/Ridge';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,15 +25,16 @@ export default function SavedPage() {
 
   return (
     <div className="space-y-4 py-2">
-      <h1 className="display text-[26px] font-bold">Saved</h1>
-      <div className="flex gap-2" role="tablist">
-        {(['items', 'stores'] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === t ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
-            {t === 'items' ? 'Items' : 'Stores'} <span className="tabular-nums opacity-70">{counts[t]}</span>
-          </button>
-        ))}
-      </div>
+      <PageHead title="Saved" text="Things you tapped the heart on, ready for next time." tint={TINT.rose}>
+        <div className="flex gap-2" role="tablist">
+          {(['items', 'stores'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === t ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
+              {t === 'items' ? 'Items' : 'Stores'} <span className="tabular-nums opacity-70">{counts[t]}</span>
+            </button>
+          ))}
+        </div>
+      </PageHead>
       {!counts[tab] ? (
         <div className="rounded-2xl bg-white p-8 text-center">
           <IconHeart className="mx-auto h-10 w-10 text-crimson" />

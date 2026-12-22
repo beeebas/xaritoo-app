@@ -541,8 +541,29 @@ export class OrdersService {
 
   // ---------- Reads ----------
 
+  /** The customer's orders, each with its store and a short list of what was in it. */
   async listForCustomer(userId: number) {
-    return this.db.select().from(orders).where(eq(orders.customerId, userId)).orderBy(desc(orders.id)).limit(50);
+    const list = await this.db.select().from(orders).where(eq(orders.customerId, userId)).orderBy(desc(orders.id)).limit(50);
+    if (!list.length) return [];
+    const storeIds = [...new Set(list.map((o) => o.storeId).filter((x): x is number => x !== null))];
+    const shops = storeIds.length
+      ? await this.db.select({ id: stores.id, name: stores.name, logoUrl: stores.logoUrl, coverUrl: stores.coverUrl }).from(stores).where(inArray(stores.id, storeIds))
+      : [];
+    const lines = await this.db
+      .select({ orderId: orderItems.orderId, name: orderItems.name, quantity: orderItems.quantity, imageUrl: items.imageUrl })
+      .from(orderItems).leftJoin(items, eq(items.id, orderItems.itemId))
+      .where(inArray(orderItems.orderId, list.map((o) => o.id))).orderBy(orderItems.id);
+    const shop = new Map(shops.map((x) => [x.id, x]));
+    return list.map(({ deliveryOtp, pickupOtp, ...o }) => {
+      const mine = lines.filter((l) => l.orderId === o.id);
+      return {
+        ...o,
+        store: o.storeId ? shop.get(o.storeId) ?? null : null,
+        itemCount: mine.reduce((n, l) => n + l.quantity, 0),
+        summary: mine.slice(0, 3).map((l) => `${l.quantity} × ${l.name}`).join(', ') + (mine.length > 3 ? ` and ${mine.length - 3} more` : ''),
+        images: mine.map((l) => l.imageUrl).filter(Boolean).slice(0, 3),
+      };
+    });
   }
 
   async detail(user: { id: number; role: string }, orderId: number) {
@@ -550,7 +571,12 @@ export class OrdersService {
     if (!order) throw new NotFoundException('Order not found');
     const allowed = await this.canView(user, order);
     if (!allowed) throw new NotFoundException('Order not found');
-    const lines = await this.db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+    const lines = (await this.db.select({ line: orderItems, imageUrl: items.imageUrl }).from(orderItems)
+      .leftJoin(items, eq(items.id, orderItems.itemId)).where(eq(orderItems.orderId, orderId)))
+      .map((r) => ({ ...r.line, imageUrl: r.imageUrl }));
+    const [store] = order.storeId
+      ? await this.db.select({ id: stores.id, name: stores.name, address: stores.address, logoUrl: stores.logoUrl, coverUrl: stores.coverUrl }).from(stores).where(eq(stores.id, order.storeId))
+      : [null];
     const timeline = await this.db.select().from(orderStatusLogs).where(eq(orderStatusLogs.orderId, orderId)).orderBy(orderStatusLogs.id);
     let rider = null;
     if (order.riderId) {
@@ -564,7 +590,7 @@ export class OrdersService {
       ...rest,
       // Only the customer sees the codes; riders must ask for them at the door.
       ...(isCustomer ? { deliveryOtp, pickupOtp } : {}),
-      items: lines, timeline, rider,
+      items: lines, timeline, rider, store: store ?? null,
     };
   }
 

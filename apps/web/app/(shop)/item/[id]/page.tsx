@@ -6,6 +6,7 @@ import ItemReviews, { ReviewPage, Stars } from '@/components/ItemReviews';
 import { TrackView } from '@/lib/recent';
 import { notFound, permanentRedirect } from 'next/navigation';
 import BuyBox from '@/components/BuyBox';
+import { TINT, TintPanel } from '@/components/Ridge';
 import ProductCard, { ProductHit } from '@/components/ProductCard';
 import { IconBike, IconPin, IconShield, IconStore, IconWallet } from '@/components/icons';
 import { SITE, rupees, serverApi } from '@/lib/server';
@@ -184,15 +185,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       <TrackView item={{ id: i.id, storeId: i.store.id, storeName: i.store.name, storeOpen: i.store.isOpen, name: i.name, imageUrl: i.imageUrl, price: i.price, discountPrice: i.discountPrice, variations: i.variations, ratingSum: i.ratingSum, ratingCount: i.ratingCount }} />
 
       {i.related.length > 0 && (
-        <section className="mt-4 rounded-2xl bg-white p-3 lg:p-5">
-          <div className="flex items-center justify-between px-1 pb-3">
-            <h2 className="text-lg font-bold">More from {i.store.name}</h2>
-            <Link href={`/store/${i.store.id}`} className="text-sm font-semibold text-brand-text">See store</Link>
-          </div>
+        <TintPanel tint={TINT.leaf} title={`More from ${i.store.name}`}
+          action={<Link href={`/store/${i.store.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand-text hover:border-brand">See store</Link>}>
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
             {i.related.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}
           </ul>
-        </section>
+        </TintPanel>
       )}
     </>
   );
