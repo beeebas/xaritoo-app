@@ -188,7 +188,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <h2 className="text-lg font-bold">More from {i.store.name}</h2>
             <Link href={`/store/${i.store.id}`} className="text-sm font-semibold text-brand-text">See store</Link>
           </div>
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8 lg:gap-3">
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
             {i.related.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}
           </ul>
         </section>

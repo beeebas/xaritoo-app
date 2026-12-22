@@ -74,17 +74,11 @@ function Results() {
   if (!q) {
     return <Empty title="Search Xaritoo" text="Type what you're looking for in the search box above: a dish, a product or a store name." />;
   }
-  if (!loc) {
-    return (
-      <Empty title={`Where should we look for “${q}”?`} text="Results depend on which stores deliver to you. Choose your location first.">
-        <Link href="/shop?pick=1" className="btn-primary mt-5">Choose location</Link>
-      </Empty>
-    );
-  }
+  if (!loc) return null;
   if (error) {
     return (
       <Empty title="Search is unavailable here" text={/zone|deliver/i.test(error) ? `We don't deliver to ${loc.line} yet, so there is nothing to search.` : 'The search could not be completed. Check your connection and try again.'}>
-        <Link href="/shop?pick=1" className="btn-secondary mt-5">Change location</Link>
+        <Link href="/shop" className="btn-secondary mt-5">Browse stores</Link>
       </Empty>
     );
   }
@@ -92,7 +86,7 @@ function Results() {
   return (
     <div>
       <h1 className="text-[26px] font-bold tracking-tight">Results for “{q}”</h1>
-      <p className="mt-1 text-slate">Stores and items that deliver to {loc.line}.</p>
+      <p className="mt-1 text-slate">From stores that deliver to you.</p>
 
       {!res ? (
         <div className="mt-8 space-y-3" aria-busy="true">

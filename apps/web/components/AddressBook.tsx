@@ -93,7 +93,7 @@ export default function AddressBook({ onChange }: { onChange: (a: Address | null
           <div className="font-semibold">{current.name} <span className="font-normal text-slate">{current.phone}</span></div>
           <div className="text-slate">
             <span className="mr-1.5 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-semibold text-brand-text">{current.label}</span>
-            {addressLine(current)}, {current.province} Province
+            {addressLine(current)}, {/province$/i.test(current.province) ? current.province : `${current.province} Province`}
           </div>
         </div>
       </div>

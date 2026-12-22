@@ -58,17 +58,22 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
 export type Loc = { lat: number; lng: number; line: string };
 const LOC_KEY = 'sa_location';
 
-/** Browsing location. Customers are never asked up front: until they save an address we show Kathmandu. */
+/**
+ * Browsing area. Customers never pick a location: it follows the city of their default
+ * delivery address, and is Kathmandu until they save one.
+ */
 export function getLocation(): Loc | null {
   if (typeof window === 'undefined') return null;
   try {
-    return JSON.parse(localStorage.getItem(LOC_KEY) ?? 'null') ?? CITIES[0];
-  } catch {
-    return CITIES[0];
-  }
+    const [addr] = JSON.parse(localStorage.getItem('xr.addresses.v1') ?? '[]') as { city?: string; area?: string }[];
+    const city = addr && CITIES.find((c) => c.line === addr.city);
+    if (city) return { ...city, line: addr.area ? `${addr.area}, ${city.line}` : city.line };
+  } catch { /* fall through */ }
+  return CITIES[0];
 }
+/** Kept for callers that changed the default address: tells open pages to reload for the new city. */
 export function saveLocation(l: Loc) {
-  localStorage.setItem(LOC_KEY, JSON.stringify(l));
+  try { localStorage.setItem(LOC_KEY, JSON.stringify(l)); } catch { /* ignore */ }
   window.dispatchEvent(new Event('location-changed'));
 }
 export function useLocation() {

@@ -159,10 +159,10 @@ function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action
   return (
     <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
       <div className={`overflow-hidden rounded-2xl ${tone === 'deal' ? 'bg-gradient-to-b from-[#FFF0E5] to-white' : 'bg-white'}`}>
-        <div className="flex items-end justify-between gap-3 px-4 pb-1 pt-4 lg:px-6 lg:pt-5">
-          <div>
+        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4 lg:px-6 lg:pt-6">
+          <div className="min-w-0">
             <h2 id={`sec-${s.id}`} className="text-[19px] font-bold tracking-tight lg:text-[22px]">{s.title}</h2>
-            {s.subtitle && <p className="text-sm text-slate">{s.subtitle}</p>}
+            {s.subtitle && <p className="mt-0.5 text-sm text-slate">{s.subtitle}</p>}
           </div>
           {action}
         </div>
@@ -173,7 +173,7 @@ function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action
 }
 
 const More = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-text">{children} <IconArrow className="h-4 w-4" /></Link>
+  <Link href={href} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-brand-text transition-colors hover:border-brand hover:bg-brand-soft">{children} <IconArrow className="h-4 w-4" /></Link>
 );
 
 function Modules({ s, data }: { s: HomeSection; data: HomeData | null }) {
@@ -226,7 +226,7 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
   if (deals && deals.length < 2) return null;
   return (
     <Panel s={s} tone="deal" action={<More href="/deals">All deals</More>}>
-      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
     </Panel>
   );
 }
@@ -285,32 +285,26 @@ function Flash({ s }: { s: HomeSection }) {
   return (
     <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
       <div className="overflow-hidden rounded-2xl bg-white">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 lg:px-6">
-          <h2 id={`sec-${s.id}`} className="flex items-center gap-2 text-[19px] font-bold tracking-tight text-crimson lg:text-[22px]">
+        <div className="flex items-center gap-x-3 border-b border-line px-3 py-3 sm:gap-x-4 lg:px-6">
+          <h2 id={`sec-${s.id}`} className="flex shrink-0 items-center gap-1.5 text-[18px] font-bold tracking-tight text-crimson lg:text-[22px]">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></svg>{s.title}
           </h2>
           <div className="flex items-center gap-2 text-sm text-slate" aria-live="off">
-            <span>Ends in</span>
+            <span className="hidden sm:inline">Ends in</span>
             {hms.map((v, i) => (
               <span key={i} className="flex items-center gap-1">
-                <span className="min-w-[30px] rounded-md bg-ink px-1.5 py-1 text-center font-bold tabular-nums text-white">{v}</span>{i < 2 && <span className="font-bold text-ink">:</span>}
+                <span className="min-w-[26px] rounded-md bg-ink px-1 py-0.5 text-center text-[13px] font-bold tabular-nums text-white sm:min-w-[30px] sm:px-1.5 sm:py-1 sm:text-sm">{v}</span>{i < 2 && <span className="font-bold text-ink">:</span>}
               </span>
             ))}
           </div>
           <span className="flex-1" />
-          <More href="/deals">Shop all deals</More>
+          <More href="/deals"><span className="hidden sm:inline">Shop all deals</span><span className="sm:hidden">All</span></More>
         </div>
         <div className="-mx-0 flex snap-x gap-3 overflow-x-auto p-3 lg:grid lg:grid-cols-6 lg:gap-4 lg:overflow-visible lg:p-5">
           {(deals ?? Array.from({ length: 6 }, () => null)).map((d, k) => (
-            <div key={d?.id ?? k} className="w-[42%] shrink-0 snap-start sm:w-[28%] lg:w-auto">
+            <div key={d?.id ?? k} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
               {d ? (
-                <div>
-                  <ProductCard p={d} />
-                  <div className="mt-2 px-0.5">
-                    <div className="h-1.5 overflow-hidden rounded-full bg-brand-soft" aria-hidden><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(95, 30 + d.percentOff * 1.5)}%` }} /></div>
-                    <div className="mt-1 text-[11px] font-semibold text-crimson">{d.percentOff}% off today</div>
-                  </div>
-                </div>
+                <ProductCard p={d} deal />
               ) : <ProductCardSkeleton />}
             </div>
           ))}
@@ -404,7 +398,7 @@ function RecentlyViewed() {
     <Panel s={{ id: 'viewed', kind: 'products', title: 'Recently viewed', active: true }}
       action={<button className="text-sm font-semibold text-slate hover:text-ink" onClick={() => { clearViewed(); setHidden(true); }}>Clear</button>}>
       <ul className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1">
-        {viewed.slice(0, 12).map((p) => <li key={p.id} className="w-[42%] shrink-0 snap-start sm:w-[28%] lg:w-[15.5%]"><ProductCard p={p} /></li>)}
+        {viewed.slice(0, 12).map((p) => <li key={p.id} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[15.5%]"><ProductCard p={p} /></li>)}
       </ul>
     </Panel>
   );

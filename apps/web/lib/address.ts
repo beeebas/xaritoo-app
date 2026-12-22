@@ -36,7 +36,7 @@ const KEY = 'xr.addresses.v1';
 const read = (): Address[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; } };
 
 /** One line for the rider and the store. */
-export const addressLine = (a: Address) => [a.house, a.area, a.landmark && `near ${a.landmark}`, a.city, a.district].filter(Boolean).join(', ');
+export const addressLine = (a: Address) => [a.house, a.area, a.landmark && `near ${a.landmark}`, a.city, a.district !== a.city && a.district].filter(Boolean).join(', ');
 
 /** Saved addresses (newest default first). Picking one also sets the browsing location to its city. */
 export function useAddresses() {

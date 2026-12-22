@@ -19,7 +19,7 @@ export function Status({ value }: { value: string }) {
 
 export function ErrorNote({ error }: { error?: string | null }) {
   if (!error) return null;
-  return <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>;
+  return <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

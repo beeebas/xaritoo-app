@@ -136,7 +136,12 @@ function BagSection({ bag, drop, coupon, tip, onState }: {
           <ErrorNote error={rxUpload.error} />
         </div>
       )}
-      <ErrorNote error={error} />
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+          <span className="min-w-0 flex-1">{error}</span>
+          <button className="rounded-full border border-red-300 bg-white px-4 py-1.5 font-semibold text-red-800 hover:bg-red-100" onClick={() => removeBags([bag.storeId])}>Remove from cart</button>
+        </div>
+      )}
     </section>
   );
 }

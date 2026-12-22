@@ -39,7 +39,10 @@ export class OrdersService {
     if (!store || store.status !== 'approved') throw new NotFoundException('Store not found');
     if (!store.isOpen) throw new BadRequestException('Store is closed right now');
     const zone = await this.zones.requireZone(input.drop.lat, input.drop.lng, tx);
-    if (zone.id !== store.zoneId) throw new BadRequestException('This store does not deliver to your area');
+    if (zone.id !== store.zoneId) {
+      const [home] = await tx.select({ city: zonesTable.city }).from(zonesTable).where(eq(zonesTable.id, store.zoneId));
+      throw new BadRequestException(`This store is in ${home?.city ?? 'another city'} and does not deliver to ${zone.city}. Remove it, or choose an address in ${home?.city ?? 'its city'}.`);
+    }
     if (!(await this.zones.moduleEnabled(zone.id, store.moduleId, tx))) {
       throw new BadRequestException('This service is not available in your area');
     }

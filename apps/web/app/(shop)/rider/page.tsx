@@ -5,7 +5,7 @@ import { IconBag, IconBox } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Empty, ErrorNote, Field, PageTitle, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
 import { api, setTokens } from '@/lib/api';
-import { useApi, useLocation, useMe } from '@/lib/hooks';
+import { CITIES, useApi, useLocation, useMe } from '@/lib/hooks';
 import { money } from '@/lib/format';
 import { chime } from '@/lib/chime';
 
@@ -55,6 +55,7 @@ export default function RiderPage() {
     seenOffers.current = new Set(offers.data.map((o) => o.orderId));
   }, [offers.data]);
   const [f, setF] = useState({ vehicleType: 'bike', vehicleNumber: '', licenseNumber: '' });
+  const [city, setCity] = useState('');
   const watch = useRef<number | null>(null);
   const a = useAction();
 
@@ -86,8 +87,15 @@ export default function RiderPage() {
         </Field>
         <Field label="Vehicle number"><input className="input" placeholder="Ba 12 Pa 3456" value={f.vehicleNumber} onChange={(e) => setF({ ...f, vehicleNumber: e.target.value })} /></Field>
         <Field label="Driving licence number"><input className="input" value={f.licenseNumber} onChange={(e) => setF({ ...f, licenseNumber: e.target.value })} /></Field>
-        <p className="text-xs text-stone-500">Your city is taken from your saved location{loc ? ` (${loc.line})` : ''}.</p>
-        <button className="btn-primary" disabled={a.busy || !loc || !f.vehicleNumber || !f.licenseNumber} onClick={() => a.run(async () => { await api('/rider/apply', { body: { ...f, lat: loc!.lat, lng: loc!.lng } }); rider.reload(); })}>Apply</button>
+        <Field label="City you will ride in">
+          <select className="input" value={city || loc?.line.split(', ').pop() || CITIES[0].line} onChange={(e) => setCity(e.target.value)}>
+            {CITIES.map((c) => <option key={c.line} value={c.line}>{c.line}</option>)}
+          </select>
+        </Field>
+        <button className="btn-primary" disabled={a.busy || !f.vehicleNumber || !f.licenseNumber} onClick={() => a.run(async () => {
+          const c = CITIES.find((x) => x.line === (city || loc?.line.split(', ').pop())) ?? CITIES[0];
+          await api('/rider/apply', { body: { ...f, lat: c.lat, lng: c.lng } }); rider.reload();
+        })}>Apply</button>
         {!loc && <Link className="text-sm underline" href="/shop?pick=1">Set your location first</Link>}
         <ErrorNote error={a.error} />
       </div>

@@ -60,7 +60,7 @@ export default function DealsPage() {
     <div className="space-y-6 py-2">
       <div>
         <h1 className="display text-[26px] font-bold lg:text-[32px]">Deals</h1>
-        <p className="text-slate">Discounts from stores near {loc?.line ?? 'you'}, biggest saving first.</p>
+        <p className="text-slate">Discounts from stores near you, biggest saving first.</p>
       </div>
 
       {!!data?.coupons.length && (
@@ -87,7 +87,7 @@ export default function DealsPage() {
         ) : !shown.length ? (
           <Empty>No discounts {min ? `of ${min}% or more ` : ''}near you right now. <Link className="link" href="/shop">Browse stores</Link></Empty>
         ) : (
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">{shown.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">{shown.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>)}</ul>
         )}
       </section>
     </div>

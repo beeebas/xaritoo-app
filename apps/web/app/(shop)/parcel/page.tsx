@@ -54,7 +54,7 @@ export default function ParcelPage() {
   }, [JSON.stringify(body), me]);
 
   if (!me) return <LoginRequired title="Send a parcel" text="Log in to book a pickup. You get a price before you confirm and can track the rider live." next="/parcel" />;
-  if (!loc) return <div className="card"><Link className="underline" href="/shop?pick=1">Set your location first</Link></div>;
+  if (!loc) return null;
 
   const current = who === 'sender' ? sender : receiver;
   const setCurrent = (p: Party) => (who === 'sender' ? setSender(p) : setReceiver(p));
