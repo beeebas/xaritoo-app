@@ -8,7 +8,7 @@ export default function StoreCard({ s }: { s: Store }) {
   return (
     <Link
       href={`/store/${s.id}`}
-      className={`group flex flex-col overflow-hidden rounded-[14px] border border-line bg-white transition-shadow hover:shadow-[var(--shadow-card)] ${s.isOpen ? '' : 'opacity-70'}`}
+      className={`group flex flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-[var(--shadow-card)] ${s.isOpen ? '' : 'opacity-70'}`}
     >
       <div className="relative aspect-[16/9] bg-bg bg-cover bg-center" style={s.coverUrl ? { backgroundImage: `url(${s.coverUrl})` } : undefined}>
         {!s.coverUrl && (
@@ -46,7 +46,7 @@ export default function StoreCard({ s }: { s: Store }) {
 
 export function StoreCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-[14px] border border-line bg-white" aria-hidden>
+    <div className="overflow-hidden rounded-xl border border-line bg-white" aria-hidden>
       <div className="skeleton aspect-[16/9] rounded-none" />
       <div className="space-y-2 p-4">
         <div className="skeleton h-4 w-2/3" />

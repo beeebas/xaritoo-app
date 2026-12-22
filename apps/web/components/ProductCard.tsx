@@ -12,19 +12,20 @@ export default function ProductCard({ p }: { p: ProductHit }) {
   const off = p.discountPrice !== null && p.discountPrice < p.price ? Math.round((1 - p.discountPrice / p.price) * 100) : 0;
   const from = p.variations?.length ? Math.min(...p.variations.map((v) => v.price)) : p.discountPrice ?? p.price;
   return (
-    <Link href={`/store/${p.storeId}`} className="group flex w-full flex-col">
-      <div className="relative aspect-square overflow-hidden rounded-[14px] bg-white">
+    <Link href={`/store/${p.storeId}`} className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-[0_6px_20px_rgba(16,40,74,.10)]">
+      <div className="relative aspect-square overflow-hidden bg-bg">
         {p.imageUrl
           ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt="" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" loading="lazy" />
           : <div className="flex h-full items-center justify-center text-line"><IconBag className="h-10 w-10" /></div>}
-        {off > 0 && <span className="absolute left-2 top-2 rounded-md bg-brand px-1.5 py-0.5 text-xs font-bold text-ink">{off}% off</span>}
+        
       </div>
-      <div className="mt-2.5 line-clamp-2 text-sm font-medium leading-snug group-hover:underline group-hover:underline-offset-2">{p.name}</div>
-      <div className="mt-0.5 truncate text-xs text-slate">{p.storeName}</div>
-      <div className="mt-1 text-sm">
-        {p.variations?.length ? <span className="text-slate">From </span> : null}
-        <b>{money(from)}</b>
-        {off > 0 && !p.variations?.length && <s className="ml-1.5 text-xs text-slate">{money(p.price)}</s>}
+      <div className="flex flex-1 flex-col p-2.5">
+        <div className="line-clamp-2 min-h-[2.6em] text-[14px] leading-[1.3]">{p.name}</div>
+        <div className="mt-1.5 text-[17px] font-bold leading-none text-brand-text">
+          {p.variations?.length ? <span className="text-xs font-medium text-slate">From </span> : null}{money(from)}
+        </div>
+        {off > 0 && !p.variations?.length && <div className="mt-1 text-xs"><s className="text-slate">{money(p.price)}</s> <span className="font-semibold text-crimson">-{off}%</span></div>}
+        <div className="mt-auto truncate pt-1.5 text-[11px] text-slate">{p.storeName}</div>
       </div>
     </Link>
   );
@@ -33,7 +34,7 @@ export default function ProductCard({ p }: { p: ProductHit }) {
 export function ProductCardSkeleton() {
   return (
     <div aria-hidden>
-      <div className="skeleton aspect-square rounded-[14px]" />
+      <div className="skeleton aspect-square rounded-xl" />
       <div className="skeleton mt-2.5 h-3.5 w-4/5" />
       <div className="skeleton mt-1.5 h-3 w-1/2" />
     </div>

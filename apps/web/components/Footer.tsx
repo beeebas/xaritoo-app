@@ -45,13 +45,13 @@ export default function Footer() {
   }, []);
   const name = biz?.name ?? 'Xaritoo';
   return (
-    <footer className="mt-20 border-t border-line bg-white">
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-4 py-14 text-sm sm:grid-cols-2 lg:grid-cols-5 lg:px-8">
-        <div className="lg:col-span-2">
+    <footer className="mt-6 border-t border-line bg-white">
+      <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-10 text-sm lg:grid-cols-5 lg:px-6 lg:py-14">
+        <div className="col-span-2">
           <div className="flex items-center gap-3">
             <Logo className="h-12 w-12" />
             <div>
-              <div className="display text-[28px] font-bold leading-none">{name}</div>
+              <div className="text-[22px] font-bold tracking-tight">{name}</div>
               <div lang="ne" className="mt-1 text-slate">सबै कुरा, एउटै ठाउँमा</div>
             </div>
           </div>
@@ -66,7 +66,7 @@ export default function Footer() {
         </div>
         {COLS.map((c) => (
           <div key={c.title}>
-            <h2 className="display text-[20px] font-bold">{c.title}</h2>
+            <h2 className="text-[15px] font-bold">{c.title}</h2>
             <ul className="mt-4 space-y-3">
               {c.links.map((l) => (
                 <li key={l.label}>
@@ -82,7 +82,7 @@ export default function Footer() {
         ))}
       </div>
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-slate lg:px-8">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-slate lg:px-6">
           <span>© {new Date().getFullYear()} {name}. Made in Nepal.</span>
           <span className="flex items-center gap-2">
             We accept

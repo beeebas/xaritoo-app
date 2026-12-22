@@ -87,8 +87,8 @@ function Home() {
     api<Store[]>(`/stores?lat=${loc.lat}&lng=${loc.lng}&module=${module}${q ? `&q=${encodeURIComponent(q)}` : ''}`).then(setStores).catch(() => setStores([]));
   }, [loc, module, info, q]);
 
-  if (!loc || picking) return <LocationPicker onDone={() => setPicking(false)} />;
-  if (!info) return <Spinner />;
+  if (picking) return <LocationPicker onDone={() => setPicking(false)} />;
+  if (!loc || !info) return <Spinner />;
   if (!info.zone) {
     return (
       <div className="space-y-4">

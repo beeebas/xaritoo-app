@@ -1,17 +1,17 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import AddressBook from '@/components/AddressBook';
+import { Address, addressLine } from '@/lib/address';
 import { Empty, ErrorNote, Field, useAction } from '@/components/ui';
 import { api } from '@/lib/api';
 import { setQty, useCart, writeCart } from '@/lib/cart';
-import { saveLocation, useLocation, useMe } from '@/lib/hooks';
+import { CITIES, useMe } from '@/lib/hooks';
 import { money, toPaisa } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 
-const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
 type Quote = { subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number; distanceKm: number; vat: number };
 const METHOD_LABEL: Record<string, string> = { cod: 'Cash on delivery', wallet: 'Wallet', esewa: 'eSewa', khalti: 'Khalti' };
@@ -19,29 +19,28 @@ const METHOD_LABEL: Record<string, string> = { cod: 'Cash on delivery', wallet: 
 export default function CheckoutPage() {
   const router = useRouter();
   const cart = useCart();
-  const loc = useLocation();
+  const [addr, setAddr] = useState<Address | null>(null);
+  const onAddr = useCallback((a: Address | null) => setAddr(a), []);
+  const city = addr ? CITIES.find((c) => c.line === addr.city) : undefined;
   const { me, loading } = useMe();
   const [methods, setMethods] = useState<string[]>([]);
   const [method, setMethod] = useState('cod');
-  const [line, setLine] = useState('');
   const [coupon, setCoupon] = useState('');
   const [applied, setApplied] = useState('');
   const [tip, setTip] = useState('0');
   const [note, setNote] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [qErr, setQErr] = useState<string | null>(null);
-  const [editMap, setEditMap] = useState(false);
   const place = useAction();
 
-  useEffect(() => { if (loc) setLine(loc.line); }, [loc]);
   useEffect(() => {
     api<{ paymentMethods: string[] }>('/settings/public').then((s) => { setMethods(s.paymentMethods); setMethod(s.paymentMethods[0] ?? 'cod'); });
   }, []);
 
-  const body = cart && loc ? {
+  const body = cart && addr && city ? {
     storeId: cart.storeId,
     items: cart.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, variation: l.variation, addons: l.addons })),
-    drop: { line: line || loc.line, lat: loc.lat, lng: loc.lng },
+    drop: { line: `${addressLine(addr)} (${addr.name}, ${addr.phone})`, lat: city.lat, lng: city.lng },
     couponCode: applied || undefined,
     tip: toPaisa(tip),
     note: note || undefined,
@@ -55,10 +54,9 @@ export default function CheckoutPage() {
   }, [JSON.stringify(body), me]);
 
   if (!loading && !me) {
-    return <div className="card mx-auto max-w-md space-y-3 text-center"><p>Log in to check out.</p><Link className="btn-primary" href="/login?next=/checkout">Log in</Link></div>;
+    return <div className="mx-auto max-w-md space-y-3 rounded-xl bg-white p-8 text-center"><p className="text-lg font-semibold">Log in to place your order</p><p className="text-slate">We send order updates to your phone.</p><Link className="btn-primary w-full py-3" href="/login?next=/checkout">Log in</Link></div>;
   }
   if (!cart) return <Empty>Your cart is empty. <Link className="underline" href="/shop">Find something tasty</Link>.</Empty>;
-  if (!loc) return <Empty>Set your delivery location first. <Link className="underline" href="/shop?pick=1">Choose location</Link></Empty>;
 
   const order = () =>
     place.run(async () => {
@@ -69,16 +67,12 @@ export default function CheckoutPage() {
     });
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-4 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
+      <h1 className="text-2xl font-bold lg:col-span-2">Checkout</h1>
       <div className="space-y-4">
-        <div className="card space-y-3">
-          <h2 className="font-bold">Deliver to</h2>
-          <Field label="Address details (house, street, landmark)"><input className="input" value={line} onChange={(e) => setLine(e.target.value)} /></Field>
-          <button className="text-sm underline" onClick={() => setEditMap(!editMap)}>{editMap ? 'Done' : 'Move pin on map'}</button>
-          {editMap && <MapView center={loc} zoom={16} pick={loc} onPick={(p) => saveLocation({ ...p, line: line || loc.line })} height={260} />}
-        </div>
-        <div className="card space-y-3">
-          <h2 className="font-bold">{cart.storeName}</h2>
+        <AddressBook onChange={onAddr} />
+        <div className="space-y-3 rounded-xl bg-white p-5">
+          <h2 className="text-lg font-bold">{cart.storeName}</h2>
           {cart.lines.map((l) => (
             <div key={l.key} className="flex items-center justify-between text-sm">
               <span>{l.name}</span>
@@ -91,8 +85,8 @@ export default function CheckoutPage() {
           ))}
           <Field label="Note for the store"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
-        <div className="card space-y-3">
-          <h2 className="font-bold">Payment</h2>
+        <div className="space-y-3 rounded-xl bg-white p-5">
+          <h2 className="text-lg font-bold">Payment</h2>
           <div className="grid grid-cols-2 gap-2">
             {methods.map((m) => (
               <button key={m} className={method === m ? 'btn-primary' : 'btn-ghost'} onClick={() => setMethod(m)}>
@@ -102,7 +96,8 @@ export default function CheckoutPage() {
           </div>
         </div>
       </div>
-      <aside className="card h-fit space-y-3">
+      <aside className="h-fit space-y-3 rounded-xl bg-white p-5 lg:sticky lg:top-24">
+        <h2 className="text-lg font-bold">Order summary</h2>
         <div className="flex gap-2">
           <input className="input uppercase" placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value)} />
           <button className="btn-ghost" onClick={() => setApplied(coupon.trim().toUpperCase())}>Apply</button>
@@ -120,7 +115,8 @@ export default function CheckoutPage() {
             <div className="text-xs text-stone-500">Prices include VAT ({money(quote.vat)}).</div>
           </div>
         )}
-        <button className="btn-primary w-full" disabled={!quote || place.busy} onClick={order}>
+        {!addr && <p className="text-sm text-slate">Add a delivery address to see your total.</p>}
+        <button className="btn-primary w-full py-3.5 text-base" disabled={!quote || place.busy} onClick={order}>
           {method === 'esewa' || method === 'khalti' ? `Pay with ${METHOD_LABEL[method]}` : 'Place order'}
         </button>
         <ErrorNote error={place.error} />

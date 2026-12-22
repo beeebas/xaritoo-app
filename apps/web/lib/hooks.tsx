@@ -58,12 +58,13 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
 export type Loc = { lat: number; lng: number; line: string };
 const LOC_KEY = 'sa_location';
 
+/** Browsing location. Customers are never asked up front: until they save an address we show Kathmandu. */
 export function getLocation(): Loc | null {
   if (typeof window === 'undefined') return null;
   try {
-    return JSON.parse(localStorage.getItem(LOC_KEY) ?? 'null');
+    return JSON.parse(localStorage.getItem(LOC_KEY) ?? 'null') ?? CITIES[0];
   } catch {
-    return null;
+    return CITIES[0];
   }
 }
 export function saveLocation(l: Loc) {

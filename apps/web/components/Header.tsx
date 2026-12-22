@@ -5,8 +5,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { api, setTokens } from '@/lib/api';
 import { useCart } from '@/lib/cart';
-import { useLocation, useMe } from '@/lib/hooks';
-import { IconCart, IconClose, IconMenu, IconPin, IconSearch, IconUser, Logo } from './icons';
+import { useMe } from '@/lib/hooks';
+import { IconCart, IconClose, IconMenu, IconSearch, IconUser, Logo } from './icons';
+import BottomNav from './BottomNav';
 
 type PublicSettings = { business: { name: string; logoUrl: string; primaryColor: string } };
 
@@ -32,7 +33,7 @@ function Announcement() {
   if (!show) return null;
   return (
     <div className="bg-ink text-white">
-      <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-2 text-[13px] lg:px-8">
+      <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-1.5 text-[13px] lg:px-6">
         <p className="flex-1 text-center text-white/90">
           Now delivering in 10 cities across Bagmati, Koshi and Lumbini. Pay with eSewa, Khalti or cash on delivery.
         </p>
@@ -59,19 +60,18 @@ function SearchBox({ className = '' }: { className?: string }) {
     if (term) router.push(`/search?q=${encodeURIComponent(term)}`);
   };
   return (
-    <form role="search" onSubmit={submit} className={`flex h-11 items-center rounded-[10px] border border-line bg-bg focus-within:border-brand focus-within:bg-white focus-within:shadow-[0_0_0_3px_var(--brand-soft)] ${className}`}>
-      <IconSearch className="ml-3 h-5 w-5 shrink-0 text-slate" />
-      <label htmlFor="global-search" className="sr-only">Search stores and items</label>
+    <form role="search" onSubmit={submit} className={`flex h-11 items-center rounded-full border-2 border-brand bg-white ${className}`}>
+            <label htmlFor="global-search" className="sr-only">Search stores and items</label>
       <input
         id="global-search"
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search stores and items"
-        className="h-full min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none placeholder:text-slate"
+        placeholder="Search momo, rice, shoes, stores…"
+        className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-slate"
         maxLength={60}
       />
-      <button type="submit" className="btn-primary mr-1 h-9 px-4">Search</button>
+      <button type="submit" className="mr-1 flex h-8 w-12 items-center justify-center rounded-full bg-brand text-ink" aria-label="Search"><IconSearch className="h-4 w-4" /></button>
     </form>
   );
 }
@@ -79,8 +79,7 @@ function SearchBox({ className = '' }: { className?: string }) {
 export default function Header() {
   const { me } = useMe();
   const cart = useCart();
-  const loc = useLocation();
-  const pathname = usePathname();
+    const pathname = usePathname();
   const [biz, setBiz] = useState<PublicSettings['business'] | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -107,24 +106,13 @@ export default function Header() {
   return (
     <>
       <Announcement />
-      <header className="sticky top-0 z-30 border-b border-line bg-white">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-3 lg:gap-6 lg:px-8">
+      <header className="sticky top-0 z-30 bg-white shadow-[0_1px_0_var(--line)]">
+        <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-2.5 lg:gap-8 lg:px-6 lg:py-3.5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Xaritoo home">
-            {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-10 w-10 rounded-full" /> : <Logo className="h-10 w-10" />}
-            <span className="display hidden text-[26px] font-bold leading-none sm:block">{biz?.name ?? 'Xaritoo'}</span>
+            {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-9 w-9 rounded-full lg:h-10 lg:w-10" /> : <Logo className="h-9 w-9 lg:h-10 lg:w-10" />}
+            <span className="text-[22px] font-bold tracking-tight">{biz?.name ?? 'Xaritoo'}</span>
           </Link>
 
-          <Link
-            href="/shop?pick=1"
-            className="hidden max-w-[200px] shrink-0 items-center gap-2 rounded-[10px] px-2 py-1.5 hover:bg-bg md:flex"
-            title="Change delivery location"
-          >
-            <IconPin className="h-5 w-5 shrink-0 text-brand-text" />
-            <span className="min-w-0 leading-tight">
-              <span className="block text-[11px] text-slate">Deliver to</span>
-              <span className="block truncate text-sm font-semibold">{loc?.line ?? 'Choose location'}</span>
-            </span>
-          </Link>
 
           <Suspense fallback={<div className="hidden h-11 flex-1 md:block" />}>
             <SearchBox className="hidden flex-1 md:flex" />
@@ -158,23 +146,20 @@ export default function Header() {
           </div>
         </div>
 
-        <div className="px-4 pb-3 md:hidden">
+        <div className="px-4 pb-2.5 md:hidden">
           <Suspense fallback={<div className="h-11" />}>
             <SearchBox className="w-full" />
           </Suspense>
-          <Link href="/shop?pick=1" className="mt-2 flex items-center gap-1.5 text-sm text-slate">
-            <IconPin className="h-4 w-4 text-brand-text" /> Deliver to <b className="truncate text-ink">{loc?.line ?? 'choose location'}</b>
-          </Link>
         </div>
 
         <nav aria-label="Sections" className="hidden border-t border-line lg:block">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-1 px-8 text-sm">
+          <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-6 text-sm">
             {NAV.map((n) =>
               n.href ? (
                 <Link
                   key={n.label}
                   href={n.href}
-                  className={`border-b-2 px-3 py-3 text-[15px] font-semibold ${isActive(n.href) && n.href !== '/shop?module=food' && n.href !== '/shop?module=grocery' ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}
+                  className={`border-b-2 px-3 py-2.5 text-[15px] font-medium ${isActive(n.href) && n.href !== '/shop?module=food' && n.href !== '/shop?module=grocery' ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}
                 >
                   {n.label}
                 </Link>
@@ -215,6 +200,7 @@ export default function Header() {
           </nav>
         )}
       </header>
+      <BottomNav count={count} signedIn={!!me} />
     </>
   );
 }
