@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsLatitude, IsLongitude, IsOptional, IsString, MaxLength } from 'class-validator';
-import { and, asc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, ne, or } from 'drizzle-orm';
 import { Public } from '../common/auth';
 import { roadKm } from '../common/geo';
 import { DB, Database } from '../db/db.module';
@@ -70,7 +70,42 @@ export class CatalogController {
       .from(items)
       .where(and(eq(items.storeId, id), eq(items.available, true)))
       .orderBy(asc(items.id));
-    return { ...store, categories: cats, items: its };
+    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name }).from(modules).where(eq(modules.id, store.moduleId));
+    return { ...store, module: mod ?? null, categories: cats, items: its };
+  }
+
+  /** One product with its store, section and other items from the same store, for the product page. */
+  @Get('items/:id')
+  async item(@Param('id', ParseIntPipe) id: number) {
+    const [item] = await this.db.select().from(items).where(and(eq(items.id, id), eq(items.available, true)));
+    if (!item) throw new NotFoundException('Item not found');
+    const [store] = await this.db.select(publicStore).from(stores).where(and(eq(stores.id, item.storeId), eq(stores.status, 'approved')));
+    if (!store) throw new NotFoundException('Item not found');
+    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name }).from(modules).where(eq(modules.id, store.moduleId));
+    const [cat] = item.categoryId ? await this.db.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.id, item.categoryId)) : [];
+    const more = await this.db.select().from(items)
+      .where(and(eq(items.storeId, store.id), eq(items.available, true), ne(items.id, id)))
+      .orderBy(asc(items.id)).limit(12);
+    const sameSection = more.filter((m) => m.categoryId === item.categoryId);
+    const related = [...sameSection, ...more.filter((m) => m.categoryId !== item.categoryId)].slice(0, 8)
+      .map((m) => ({ ...m, storeName: store.name, storeOpen: store.isOpen }));
+    return {
+      ...item,
+      store: { ...store, rating: store.ratingCount ? Math.round((store.ratingSum / store.ratingCount) * 10) / 10 : null },
+      module: mod ?? null,
+      category: cat ?? null,
+      related,
+    };
+  }
+
+  /** Every approved store and available item, for sitemap.xml. */
+  @Get('seo/sitemap')
+  async sitemap() {
+    const st = await this.db.select({ id: stores.id, name: stores.name, createdAt: stores.createdAt }).from(stores).where(and(eq(stores.status, 'approved'), eq(stores.isDemo, false)));
+    if (!st.length) return { stores: [], items: [] };
+    const it = await this.db.select({ id: items.id, name: items.name, createdAt: items.createdAt }).from(items)
+      .where(and(inArray(items.storeId, st.map((s) => s.id)), eq(items.available, true))).limit(45000);
+    return { stores: st, items: it };
   }
 
   /** One search box across all modules in the zone: matching stores and items, grouped by module. */

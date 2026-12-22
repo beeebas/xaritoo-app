@@ -28,6 +28,15 @@ const COLS: { title: string; links: { label: string; href: string | null }[] }[]
     ],
   },
   {
+    title: 'Help',
+    links: [
+      { label: 'Help and FAQ', href: '/help' },
+      { label: 'Contact us', href: '/contact' },
+      { label: 'Returns and refunds', href: '/returns' },
+      { label: 'About Xaritoo', href: '/about' },
+    ],
+  },
+  {
     title: 'Partner with us',
     links: [
       { label: 'Sell on Xaritoo', href: '/vendor' },
@@ -46,7 +55,7 @@ export default function Footer() {
   const name = biz?.name ?? 'Xaritoo';
   return (
     <footer className="mt-6 border-t border-line bg-white">
-      <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-10 text-sm lg:grid-cols-5 lg:px-6 lg:py-14">
+      <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-10 text-sm lg:grid-cols-6 lg:px-6 lg:py-14">
         <div className="col-span-2">
           <div className="flex items-center gap-3">
             <Logo className="h-12 w-12" />
@@ -83,7 +92,7 @@ export default function Footer() {
       </div>
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-slate lg:px-6">
-          <span>© {new Date().getFullYear()} {name}. Made in Nepal.</span>
+          <span>© {new Date().getFullYear()} {name}. Made in Nepal. <Link href="/terms" className="ml-2 hover:text-ink">Terms</Link> <Link href="/privacy" className="ml-2 hover:text-ink">Privacy</Link></span>
           <span className="flex items-center gap-2">
             We accept
             <span className="rounded border border-line px-1.5 py-0.5 font-semibold text-ink">eSewa</span>

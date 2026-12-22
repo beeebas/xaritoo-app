@@ -113,6 +113,26 @@ describe('Phase 1 flows', () => {
     cokeId = coke.body.id;
   });
 
+  it('product details are saved, validated and shown on the product endpoint', async () => {
+    const details = { brand: 'Thamel Momo House', unit: 'Plate of 10', origin: 'Kathmandu', highlights: ['Folded fresh daily'], specs: [{ label: 'Serves', value: '1' }] };
+    await http.patch(`/v1/vendor/items/${momoId}`).set(as(vendorT)).send({ details }).expect(200);
+    await http.patch(`/v1/vendor/items/${momoId}`).set(as(vendorT)).send({ details: { highlights: Array(9).fill('x') } }).expect(400);
+    const page = await http.get(`/v1/items/${momoId}`).expect(200);
+    expect(page.body.details).toEqual(details);
+    expect(page.body.store.name).toBe('Thamel Momo House');
+    expect(page.body.module.slug).toBe('food');
+    expect(page.body.category.name).toBe('Momo');
+    expect(page.body.related.map((r: { id: number }) => r.id)).toEqual([cokeId]);
+    await http.get('/v1/items/999999').expect(404);
+    // edits are validated and cannot move an item to another store
+    await http.patch(`/v1/vendor/items/${momoId}`).set(as(vendorT)).send({ price: -5 }).expect(400);
+    await http.patch(`/v1/vendor/items/${momoId}`).set(as(vendorT)).send({ storeId: 999999, name: 'Buff Momo' }).expect(200);
+    expect((await http.get(`/v1/items/${momoId}`).expect(200)).body.storeId).toBe(storeId);
+    const map = await http.get('/v1/seo/sitemap').expect(200);
+    expect(map.body.stores.map((x: { id: number }) => x.id)).toContain(storeId);
+    expect(map.body.items.map((x: { id: number }) => x.id)).toEqual(expect.arrayContaining([momoId, cokeId]));
+  });
+
   it('customer browses and gets a quote', async () => {
     customerT = await login('9833333333');
     const stores = await http.get('/v1/stores').query({ ...KTM, module: 'food' }).expect(200);

@@ -1,9 +1,10 @@
+import { PartialType } from '@nestjs/swagger';
 import {
   BadRequestException, Body, Controller, Delete, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, IsArray, IsBoolean, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
@@ -43,6 +44,19 @@ class PricedOptionDto {
   @IsInt() @Min(0) price: number;
 }
 
+class SpecDto {
+  @IsString() @MaxLength(40) label: string;
+  @IsString() @MaxLength(120) value: string;
+}
+
+class DetailsDto {
+  @IsOptional() @IsString() @MaxLength(80) brand?: string;
+  @IsOptional() @IsString() @MaxLength(80) unit?: string;
+  @IsOptional() @IsString() @MaxLength(80) origin?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(120, { each: true }) highlights?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SpecDto) specs?: SpecDto[];
+}
+
 class ItemDto {
   @IsString() @MaxLength(120) name: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
@@ -55,7 +69,11 @@ class ItemDto {
   @IsOptional() @IsInt() @Min(0) stock?: number | null;
   @IsOptional() @IsBoolean() isVeg?: boolean;
   @IsOptional() @IsBoolean() available?: boolean;
+  @IsOptional() @ValidateNested() @Type(() => DetailsDto) details?: DetailsDto;
 }
+
+/** Same rules as ItemDto with every field optional, so edits are validated and unknown fields are dropped. */
+class UpdateItemDto extends PartialType(ItemDto) {}
 
 const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80) || 'store';
@@ -130,7 +148,7 @@ export class VendorController {
 
   @Roles('vendor')
   @Patch('items/:id')
-  async updateItem(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: Partial<ItemDto>) {
+  async updateItem(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateItemDto) {
     const s = await this.myStore(u.id);
     await this.checkCategory(s.id, dto.categoryId);
     const [i] = await this.db.update(items).set(dto).where(and(eq(items.id, id), eq(items.storeId, s.id))).returning();

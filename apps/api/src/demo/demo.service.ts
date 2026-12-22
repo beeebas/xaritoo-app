@@ -3,10 +3,11 @@ import { and, count, eq, inArray } from 'drizzle-orm';
 import { pointInPolygon } from '../common/geo';
 import { DB, Database } from '../db/db.module';
 import { categories, items, modules, orders, settings, stores, users, zones } from '../db/schema';
-import { DEMO_STORES } from './catalog';
+import { CATALOG_VERSION, DEMO_STORES } from './catalog';
 
 const DEMO_OWNER_PHONE = '+977-SAMPLE';
 const REMOVED_KEY = 'sample_catalog.removed';
+const VERSION_KEY = 'sample_catalog.version';
 const rs = (rupees: number) => Math.round(rupees * 100);
 
 /** Loads and removes the sample catalog. Sample stores carry is_demo = true and refuse orders. */
@@ -28,12 +29,15 @@ export class DemoService {
     if (process.env.SAMPLE_CATALOG !== 'on') return null;
     const [flag] = await this.db.select().from(settings).where(eq(settings.key, REMOVED_KEY));
     if (flag?.value === true) return null;
+    const [ver] = await this.db.select().from(settings).where(eq(settings.key, VERSION_KEY));
+    if ((await this.status()).stores > 0 && ver?.value !== CATALOG_VERSION) await this.purge();
     return this.load();
   }
 
   async load() {
     await this.db.delete(settings).where(eq(settings.key, REMOVED_KEY));
-    if ((await this.status()).stores > 0) return { ...(await this.status()), created: false };
+    const [live] = await this.db.select({ n: count() }).from(stores).where(and(eq(stores.isDemo, true), eq(stores.status, 'approved')));
+    if (Number(live.n) > 0) return { ...(await this.status()), created: false };
     return this.db.transaction(async (tx) => {
       let [owner] = await tx.select().from(users).where(eq(users.phone, DEMO_OWNER_PHONE));
       if (!owner) {
@@ -62,7 +66,7 @@ export class DemoService {
 
           const [store] = await tx.insert(stores).values({
             ownerId: owner.id, moduleId, zoneId: zone.id, isDemo: true,
-            name: d.name, slug: `${d.key}-${zone.id}-sample`,
+            name: d.name, slug: `${d.key}-${zone.id}-sample-v${CATALOG_VERSION}`,
             address: isCapital ? `${d.area}, ${zone.city}` : zone.city,
             lat, lng, coverUrl: d.cover, status: 'approved', isOpen: true,
             minOrder: rs(d.minOrder), prepMinutes: d.prepMinutes, packagingFee: rs(d.packagingFee),
@@ -75,14 +79,21 @@ export class DemoService {
               price: rs(it.price), discountPrice: it.discount ? rs(it.discount) : null,
               variations: (it.variations ?? []).map((v) => ({ name: v.name, price: rs(v.price) })),
               addons: (it.addons ?? []).map((a) => ({ name: a.name, price: rs(a.price) })),
-              stock: it.stock ?? null, isVeg: it.isVeg ?? null, available: true,
+              details: it.details ?? {}, stock: it.stock ?? null, isVeg: it.isVeg ?? null, available: true,
             })));
           }
         }
       }
+      await tx.insert(settings).values({ key: VERSION_KEY, value: CATALOG_VERSION }).onConflictDoUpdate({ target: settings.key, set: { value: CATALOG_VERSION } });
       const [s] = await tx.select({ n: count() }).from(stores).where(eq(stores.isDemo, true));
       return { stores: Number(s.n), created: true };
     });
+  }
+
+  /** Clears an older sample catalog before loading the current one. Stores with orders are hidden, not deleted. */
+  private async purge() {
+    await this.remove();
+    await this.db.delete(settings).where(eq(settings.key, REMOVED_KEY));
   }
 
   /** Deletes every sample store with its menu. A sample store that somehow has orders is hidden instead. */

@@ -15,6 +15,13 @@
       "when": 1797500000000,
       "tag": "0001_demo_and_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797510000000,
+      "tag": "0002_item_details",
+      "breakpoints": true
     }
   ]
 }

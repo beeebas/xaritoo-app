@@ -3,11 +3,17 @@
  * Store names are invented. Photos are from Unsplash (free for commercial use, https://unsplash.com/license).
  * Prices are in rupees here and converted to paisa when loaded.
  */
+import type { ItemDetails } from '../db/schema';
+
+/** Bump when the catalog changes so servers that already loaded an older one refresh it. */
+export const CATALOG_VERSION = 2;
+
 const u = (id: string, w = 800) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=75`;
 
 export type DemoItem = {
   name: string; description: string; price: number; discount?: number; image?: string; isVeg?: boolean;
   variations?: { name: string; price: number }[]; addons?: { name: string; price: number }[]; stock?: number;
+  details?: ItemDetails;
 };
 export type DemoStore = {
   key: string; name: string; module: 'food' | 'grocery' | 'ecommerce'; area: string; cover: string;
@@ -21,9 +27,9 @@ export const DEMO_STORES: DemoStore[] = [
     prepMinutes: 20, minOrder: 200, packagingFee: 20, everywhere: true,
     menu: [
       { category: 'Steamed momo', items: [
-        { name: 'Buff steamed momo', description: 'Ten hand-folded dumplings with tomato and sesame achar.', price: 220, image: u('1694923450868-b432a8ee52aa'), isVeg: false,
+        { details: { unit: 'Plate of 5 or 10', highlights: ['Folded fresh every morning', 'Comes with tomato-sesame achar', 'Ready in about 20 minutes'] }, name: 'Buff steamed momo', description: 'Ten hand-folded dumplings with tomato and sesame achar.', price: 220, image: u('1694923450868-b432a8ee52aa'), isVeg: false,
           variations: [{ name: 'Half plate (5)', price: 130 }, { name: 'Full plate (10)', price: 220 }] },
-        { name: 'Chicken steamed momo', description: 'Juicy minced chicken with ginger, garlic and coriander.', price: 250, image: u('1783699373851-7dc900256c25'), isVeg: false,
+        { details: { unit: 'Plate of 5 or 10', highlights: ['Minced chicken with ginger and coriander', 'Comes with tomato-sesame achar'] }, name: 'Chicken steamed momo', description: 'Juicy minced chicken with ginger, garlic and coriander.', price: 250, image: u('1783699373851-7dc900256c25'), isVeg: false,
           variations: [{ name: 'Half plate (5)', price: 150 }, { name: 'Full plate (10)', price: 250 }] },
         { name: 'Veg steamed momo', description: 'Cabbage, carrot, paneer and spring onion filling.', price: 180, image: u('1647999019630-dabe1a837693'), isVeg: true },
       ] },
@@ -44,7 +50,7 @@ export const DEMO_STORES: DemoStore[] = [
     prepMinutes: 25, minOrder: 300, packagingFee: 30, everywhere: true,
     menu: [
       { category: 'Thakali sets', items: [
-        { name: 'Chicken Thakali set', description: 'Rice, black dal, chicken curry, gundruk, saag, aloo and three achars.', price: 550, image: u('1743674453123-93356ade2891'), isVeg: false },
+        { details: { unit: '1 set for one person', highlights: ['Refills of rice and dal not included in delivery', 'Gundruk, saag and three achars'], specs: [{ label: 'Serves', value: '1' }] }, name: 'Chicken Thakali set', description: 'Rice, black dal, chicken curry, gundruk, saag, aloo and three achars.', price: 550, image: u('1743674453123-93356ade2891'), isVeg: false },
         { name: 'Mutton Thakali set', description: 'Slow-cooked mutton with the full Thakali spread.', price: 750, image: u('1589778655375-3e622a9fc91c'), isVeg: false },
         { name: 'Veg Thakali set', description: 'Seasonal vegetables, paneer, dal, rice and achar.', price: 450, discount: 399, image: u('1588644525273-f37b60d78512'), isVeg: true },
       ] },
@@ -116,7 +122,7 @@ export const DEMO_STORES: DemoStore[] = [
     prepMinutes: 15, minOrder: 500, packagingFee: 0, everywhere: true,
     menu: [
       { category: 'Fresh vegetables', items: [
-        { name: 'Mixed vegetable basket, 3 kg', description: 'Seasonal tomatoes, potatoes, onions, cauliflower and greens.', price: 480, image: u('1597362925123-77861d3fbac7'), isVeg: true, stock: 40 },
+        { details: { unit: '3 kg basket', origin: 'Kavre and Kathmandu valley farms', highlights: ['Picked within 24 hours', 'Contents change with the season'] }, name: 'Mixed vegetable basket, 3 kg', description: 'Seasonal tomatoes, potatoes, onions, cauliflower and greens.', price: 480, image: u('1597362925123-77861d3fbac7'), isVeg: true, stock: 40 },
         { name: 'Cauliflower and broccoli pack, 1 kg', description: 'Fresh from Kavre farms.', price: 220, image: u('1591586116988-62fe65164f8d'), isVeg: true, stock: 30 },
         { name: 'Bell pepper mix, 500 g', description: 'Red, yellow and green peppers.', price: 260, image: u('1590779033100-9f60a05a013d'), isVeg: true, stock: 25 },
       ] },
@@ -127,10 +133,11 @@ export const DEMO_STORES: DemoStore[] = [
         { name: 'Pineapple, 1 pc', description: 'Whole, ripe and ready to cut.', price: 250, image: u('1550258987-190a2d41a8ba'), isVeg: true, stock: 15 },
       ] },
       { category: 'Daily staples', items: [
-        { name: 'Basmati rice, 5 kg', description: 'Long-grain aged rice.', price: 1150, isVeg: true, stock: 40 },
-        { name: 'Musuro dal, 1 kg', description: 'Red lentils.', price: 210, isVeg: true, stock: 60 },
+        { name: 'Basmati rice, 5 kg', description: 'Long-grain aged rice that cooks up fluffy and separate, for everyday bhat, pulao and biryani.', price: 1150, image: u('1686820740687-426a7b9b2043'), isVeg: true, stock: 40 },
+        { name: 'Musuro dal, 1 kg', description: 'Split red lentils that cook soft in 20 minutes. The base of a daily dal-bhat.', price: 210, image: u('1596040033229-a9821ebd058d'), isVeg: true, stock: 60 },
         { name: 'Sunflower oil, 1 L', description: 'Refined cooking oil.', price: 330, isVeg: true, stock: 50 },
-        { name: 'Fresh milk, 1 L', description: 'Pasteurised full-cream milk.', price: 120, isVeg: true, stock: 80 },
+        { name: 'Fresh milk, 1 L', description: 'Pasteurised full-cream milk from Nepali dairy farms, delivered chilled.', price: 120, isVeg: true, stock: 80 },
+        { name: 'Farm eggs, tray of 30', description: 'Fresh brown eggs from poultry farms in Chitwan and Kavre.', price: 540, discount: 499, image: u('1506976785307-8732e854ad03'), isVeg: false, stock: 40 },
       ] },
     ],
   },
@@ -146,6 +153,46 @@ export const DEMO_STORES: DemoStore[] = [
     ],
   },
   {
+    key: 'pantry', name: 'Himalayan Pantry', module: 'grocery', area: 'Baluwatar', cover: u('1581600140682-d4e68c8cde32', 1200),
+    prepMinutes: 15, minOrder: 500, packagingFee: 0, everywhere: true,
+    menu: [
+      { category: 'Tea and coffee', items: [
+        { name: 'Ilam orthodox black tea, 250 g', description: 'Whole-leaf black tea from the hill gardens of Ilam in eastern Nepal. Bright, malty cup that also makes a strong chiya with milk.', price: 650, discount: 590, image: u('1763617702099-d956f3fd8324'), isVeg: true, stock: 35,
+          details: { brand: 'Himalayan Pantry', unit: '250 g pouch', origin: 'Ilam, Koshi Province', highlights: ['Whole orthodox leaf, not CTC', 'Brew 3 to 4 minutes at 95°C', 'Good plain or with milk and sugar'], specs: [{ label: 'Type', value: 'Black tea, orthodox' }, { label: 'Harvest', value: 'Second flush' }, { label: 'Shelf life', value: '18 months sealed' }] } },
+        { name: 'Gulmi arabica coffee beans, 250 g', description: 'Medium-roast arabica grown on the hills of Gulmi. Notes of brown sugar, citrus and cocoa.', price: 850, image: u('1524350876685-274059332603'), isVeg: true, stock: 25,
+          variations: [{ name: 'Whole beans', price: 850 }, { name: 'Ground for filter', price: 850 }, { name: 'Ground for espresso', price: 880 }],
+          details: { brand: 'Himalayan Pantry', unit: '250 g bag', origin: 'Gulmi, Lumbini Province', highlights: ['100% Nepali arabica', 'Roasted in Kathmandu every week', 'Choose whole beans or ground'], specs: [{ label: 'Roast', value: 'Medium' }, { label: 'Altitude', value: '1,100 to 1,600 m' }, { label: 'Process', value: 'Washed' }] } },
+        { name: 'Ilam green tea, 100 g', description: 'Light, grassy green tea rolled by hand in Ilam. Low in bitterness when brewed at 80°C.', price: 420, image: u('1567922045116-2a00fae2ed03'), isVeg: true, stock: 30,
+          details: { brand: 'Himalayan Pantry', unit: '100 g tin', origin: 'Ilam, Koshi Province', highlights: ['Hand-rolled leaf', 'Brew 2 minutes at 80°C', 'Re-steep up to 3 times'], specs: [{ label: 'Type', value: 'Green tea' }, { label: 'Caffeine', value: 'Low to medium' }] } },
+      ] },
+      { category: 'Honey and spices', items: [
+        { name: 'Wild Himalayan honey, 500 g', description: 'Raw multiflora honey collected from hives in the middle hills. Unheated and unfiltered, so it may crystallise in winter.', price: 950, discount: 850, image: u('1587049352851-8d4e89133924'), isVeg: true, stock: 20,
+          details: { brand: 'Himalayan Pantry', unit: '500 g glass jar', origin: 'Makwanpur and Sindhuli', highlights: ['Raw and unheated', 'No added sugar or syrup', 'Crystals melt in warm water'], specs: [{ label: 'Flowers', value: 'Mixed wildflower and chiuri' }, { label: 'Storage', value: 'Room temperature, away from sunlight' }] } },
+        { name: 'Timur (Nepali Sichuan pepper), 100 g', description: 'Citrusy, tingling pepper from the western hills. Grind fresh for achar, sadheko and pickles.', price: 280, image: u('1581600140682-d4e68c8cde32'), isVeg: true, stock: 40,
+          details: { brand: 'Himalayan Pantry', unit: '100 g pouch', origin: 'Rukum and Salyan, Karnali', highlights: ['Whole dried berries', 'Seeds removed', 'Use a pinch, it is strong'] } },
+        { name: 'Everyday masala box', description: 'Turmeric, cumin, coriander, chilli, garam masala and fenugreek in one box with six tins.', price: 790, image: u('1596040033229-a9821ebd058d'), isVeg: true, stock: 15,
+          details: { brand: 'Himalayan Pantry', unit: '6 tins, 50 g each', highlights: ['Freshly ground in small batches', 'Refill packs available in store'], specs: [{ label: 'Contents', value: 'Besar, jeera, dhaniya, khursani, garam masala, methi' }] } },
+      ] },
+      { category: 'Rice and grains', items: [
+        { name: 'Jumla marsi red rice, 2 kg', description: 'Short-grain red rice grown at 2,500 m in Jumla. Nutty, filling and higher in fibre than white rice.', price: 560, image: u('1686820740687-426a7b9b2043'), isVeg: true, stock: 25,
+          details: { brand: 'Himalayan Pantry', unit: '2 kg bag', origin: 'Jumla, Karnali Province', highlights: ['Grown without chemical fertiliser', 'Soak 30 minutes before cooking', 'Cooks in about 25 minutes'] } },
+      ] },
+    ],
+  },
+  {
+    key: 'trek', name: 'Basecamp Gear Store', module: 'ecommerce', area: 'Thamel', cover: u('1553062407-98eeb64c6a62', 1200),
+    prepMinutes: 30, minOrder: 0, packagingFee: 0, everywhere: true,
+    menu: [
+      { category: 'Bags', items: [
+        { name: 'Everyday backpack, 25 L', description: 'Water-resistant city and day-hike backpack with a padded 15.6 inch laptop sleeve and two side bottle pockets.', price: 3800, discount: 3290, image: u('1553062407-98eeb64c6a62'), stock: 18,
+          variations: [{ name: 'Black', price: 3290 }, { name: 'Olive', price: 3290 }],
+          details: { brand: 'Basecamp', unit: '1 backpack', highlights: ['Fits a 15.6 inch laptop', 'Water-resistant 600D polyester', 'Padded straps and back panel'], specs: [{ label: 'Capacity', value: '25 litres' }, { label: 'Weight', value: '780 g' }, { label: 'Size', value: '48 x 30 x 18 cm' }, { label: 'Warranty', value: '1 year on zips and seams' }] } },
+        { name: 'Leather day pack, brown', description: 'Full-grain buffalo leather backpack, handmade in Kathmandu. Softens and darkens with use.', price: 7500, image: u('1622560480605-d83c853bc5c3'), stock: 6,
+          details: { brand: 'Basecamp', unit: '1 backpack', origin: 'Handmade in Kathmandu', highlights: ['Full-grain leather', 'Brass buckles', 'Cotton lining'], specs: [{ label: 'Capacity', value: '18 litres' }, { label: 'Care', value: 'Leather balm every 3 months' }] } },
+      ] },
+    ],
+  },
+  {
     key: 'fashion', name: 'Urban Threads', module: 'ecommerce', area: 'New Road', cover: u('1562157873-818bc0726f68', 1200),
     prepMinutes: 30, minOrder: 0, packagingFee: 0, everywhere: true,
     menu: [
@@ -157,7 +204,7 @@ export const DEMO_STORES: DemoStore[] = [
         { name: 'Long sleeve crew, white', description: 'Mid-weight cotton for cooler days.', price: 1450, image: u('1620799140408-edc6dcb6d633'), stock: 30 },
       ] },
       { category: 'Footwear', items: [
-        { name: 'Everyday white sneakers', description: 'Leather upper, cushioned sole.', price: 4500, discount: 3990, image: u('1600269452121-4f2416e55c28'), stock: 20,
+        { details: { unit: '1 pair', highlights: ['Leather upper', 'Cushioned rubber sole', 'Free size exchange within 7 days if unworn'], specs: [{ label: 'Sizes', value: 'EU 40 to 43' }] }, name: 'Everyday white sneakers', description: 'Leather upper, cushioned sole.', price: 4500, discount: 3990, image: u('1600269452121-4f2416e55c28'), stock: 20,
           variations: [{ name: 'EU 40', price: 3990 }, { name: 'EU 41', price: 3990 }, { name: 'EU 42', price: 3990 }, { name: 'EU 43', price: 3990 }] },
         { name: 'Pastel runner sneakers', description: 'Lightweight knit for walking and gym.', price: 3800, image: u('1595950653106-6c9ebd614d3a'), stock: 15 },
       ] },
@@ -168,12 +215,15 @@ export const DEMO_STORES: DemoStore[] = [
     prepMinutes: 30, minOrder: 0, packagingFee: 0, everywhere: true,
     menu: [
       { category: 'Audio', items: [
-        { name: 'Wireless over-ear headphones', description: 'Bluetooth 5.3, 40-hour battery, active noise cancelling.', price: 8500, discount: 7499, image: u('1618366712010-f4ae9c647dcb'), stock: 12 },
+        { details: { unit: '1 headset', highlights: ['Active noise cancelling', '40-hour battery', 'Folds flat for travel'], specs: [{ label: 'Bluetooth', value: '5.3' }, { label: 'Driver', value: '40 mm' }, { label: 'Warranty', value: '1 year' }] }, name: 'Wireless over-ear headphones', description: 'Bluetooth 5.3, 40-hour battery, active noise cancelling.', price: 8500, discount: 7499, image: u('1618366712010-f4ae9c647dcb'), stock: 12 },
         { name: 'Studio headphones', description: 'Closed-back, 50 mm drivers, detachable cable.', price: 6200, image: u('1583394838336-acd977736f90'), stock: 8 },
         { name: 'Classic wired headphones', description: 'Warm sound with a 3.5 mm jack.', price: 2400, image: u('1484704849700-f032a568e944'), stock: 20 },
+        { name: 'True wireless earbuds', description: 'Bluetooth 5.3 earbuds with touch controls, 30 hours of play with the case and USB-C charging.', price: 3500, discount: 2999, image: u('1590658268037-6bf12165a8df'), stock: 25,
+          variations: [{ name: 'Black', price: 2999 }, { name: 'White', price: 2999 }],
+          details: { unit: '1 pair with charging case', highlights: ['30 hours with the case', 'Splash resistant (IPX4)', 'USB-C fast charge'], specs: [{ label: 'Bluetooth', value: '5.3' }, { label: 'Battery', value: '6 h per charge, 30 h with case' }, { label: 'Warranty', value: '6 months' }] } },
       ] },
       { category: 'Wearables', items: [
-        { name: 'Fitness smartwatch', description: 'Heart rate, sleep tracking and 10-day battery.', price: 5500, discount: 4799, image: u('1579586337278-3befd40fd17a'), stock: 15 },
+        { details: { unit: '1 watch', highlights: ['Heart rate and SpO2', 'Sleep tracking', '10-day battery'], specs: [{ label: 'Screen', value: '1.4 inch AMOLED' }, { label: 'Water resistance', value: '5 ATM' }, { label: 'Warranty', value: '1 year' }] }, name: 'Fitness smartwatch', description: 'Heart rate, sleep tracking and 10-day battery.', price: 5500, discount: 4799, image: u('1579586337278-3befd40fd17a'), stock: 15 },
         { name: 'Sport smartwatch, black', description: 'Water resistant with GPS.', price: 7800, image: u('1624096104992-9b4fa3a279dd'), stock: 6 },
       ] },
     ],
@@ -183,7 +233,7 @@ export const DEMO_STORES: DemoStore[] = [
     prepMinutes: 25, minOrder: 0, packagingFee: 0, everywhere: false,
     menu: [
       { category: 'Skincare', items: [
-        { name: 'Vitamin C face serum, 30 ml', description: 'Brightening serum for daily use.', price: 1800, discount: 1550, image: u('1608571423902-eed4a5ad8108'), stock: 25 },
+        { details: { unit: '30 ml dropper bottle', highlights: ['Use mornings before sunscreen', 'Patch test before first use'] }, name: 'Vitamin C face serum, 30 ml', description: 'Brightening serum for daily use.', price: 1800, discount: 1550, image: u('1608571423902-eed4a5ad8108'), stock: 25 },
         { name: 'Daily body lotion, 200 ml', description: 'Fast-absorbing, for dry skin.', price: 950, image: u('1620916566398-39f1143ab7be'), stock: 40 },
         { name: 'Hydrating hand cream, 75 ml', description: 'Non-greasy with shea butter.', price: 650, image: u('1619451427882-6aaaded0cc61'), stock: 30 },
       ] },

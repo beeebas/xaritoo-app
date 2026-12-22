@@ -7,6 +7,7 @@ export type Item = {
   id: number; storeId: number; categoryId: number | null; name: string; description: string | null; imageUrl: string | null;
   price: number; discountPrice: number | null; variations: { name: string; price: number }[]; addons: { name: string; price: number }[];
   stock: number | null; isVeg: boolean | null; available: boolean;
+  details?: { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[] };
 };
 export type StoreCard = {
   id: number; name: string; address: string; logoUrl: string | null; coverUrl: string | null; isOpen: boolean; minOrder: number;

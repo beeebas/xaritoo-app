@@ -1,3 +1,4 @@
+import { PartialType } from '@nestjs/swagger';
 import {
   BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
@@ -116,6 +117,9 @@ class CouponUpdateDto {
   @IsOptional() @Type(() => Date) endsAt?: Date;
 }
 
+/** Zone edits run through the same checks as creating a zone. */
+class UpdateZoneDto extends PartialType(ZoneDto) {}
+
 @Roles('admin')
 @Controller('admin')
 export class AdminController {
@@ -180,7 +184,7 @@ export class AdminController {
   }
 
   @Patch('zones/:id')
-  async updateZone(@Param('id', ParseIntPipe) id: number, @Body() dto: Partial<ZoneDto>) {
+  async updateZone(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateZoneDto) {
     const [z] = await this.db.update(zones).set(dto).where(eq(zones.id, id)).returning();
     if (!z) throw new NotFoundException();
     return z;

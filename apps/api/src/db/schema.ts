@@ -163,6 +163,8 @@ export const categories = pgTable('categories', {
 
 export type ItemVariation = { name: string; price: number };
 export type ItemAddon = { name: string; price: number };
+/** Optional product facts for the product page and search engines. */
+export type ItemDetails = { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[] };
 
 export const items = pgTable('items', {
   id: serial('id').primaryKey(),
@@ -175,6 +177,7 @@ export const items = pgTable('items', {
   discountPrice: bigint('discount_price', { mode: 'number' }),
   variations: jsonb('variations').$type<ItemVariation[]>().notNull().default([]),
   addons: jsonb('addons').$type<ItemAddon[]>().notNull().default([]),
+  details: jsonb('details').$type<ItemDetails>().notNull().default({}),
   stock: integer('stock'), // null means unlimited (restaurants)
   isVeg: boolean('is_veg'),
   available: boolean('available').notNull().default(true),

@@ -109,3 +109,8 @@ body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antiali
   table.tbl th { @apply px-3 py-2 text-left text-xs font-semibold; color: var(--slate); border-bottom: 1px solid var(--line); }
   table.tbl td { @apply px-3 py-2 align-top; border-bottom: 1px solid #f0f1f4; }
 }
+
+.prose-x p, .prose-x li { color: color-mix(in srgb, var(--ink) 88%, white); }
+.prose-x ul { list-style: disc; padding-left: 1.25rem; }
+.prose-x ul li + li { margin-top: .35rem; }
+.prose-x a { color: var(--brand-text); font-weight: 600; }

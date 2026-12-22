@@ -5,6 +5,7 @@ import { use, useEffect, useMemo, useState } from 'react';
 import { IconCart, IconClose, IconPin, IconSearch, IconStore } from '@/components/icons';
 import { ErrorNote } from '@/components/ui';
 import { addToCart, setQty, useCart } from '@/lib/cart';
+import { itemPath } from '@/lib/slug';
 import { useApi } from '@/lib/hooks';
 import { money } from '@/lib/format';
 import type { Item } from '@/lib/types';
@@ -128,7 +129,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
           <VegMark veg={item.isVeg} />
           {off > 0 && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-text">{off}% off</span>}
         </div>
-        <h3 className="mt-1.5 font-semibold leading-snug">{item.name}</h3>
+        <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
           <b className="text-[16px] text-brand-text">{money(fromPrice)}</b>
@@ -141,7 +142,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <div className="relative">
           <div className="aspect-square overflow-hidden rounded-[10px] bg-bg">
             {item.imageUrl
-              ? <img src={item.imageUrl.replace('w=800', 'w=320')} alt="" className="h-full w-full object-cover" loading="lazy" />
+              ? <img src={item.imageUrl.replace('w=800', 'w=320')} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
               : <div className="flex h-full items-center justify-center text-line"><IconStore className="h-8 w-8" /></div>}
           </div>
           <button

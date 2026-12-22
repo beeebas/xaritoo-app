@@ -1,21 +1,22 @@
 import Link from 'next/link';
 import { money } from '@/lib/format';
 import { IconBag } from './icons';
+import { itemPath } from '@/lib/slug';
 
 export type ProductHit = {
   id: number; storeId: number; storeName: string; storeOpen: boolean; name: string;
   imageUrl: string | null; price: number; discountPrice: number | null; variations?: { name: string; price: number }[];
 };
 
-/** Item tile for discovery rows. Opens the store, where options and add-to-cart live. */
+/** Item tile for discovery rows. Opens the product page. */
 export default function ProductCard({ p }: { p: ProductHit }) {
   const off = p.discountPrice !== null && p.discountPrice < p.price ? Math.round((1 - p.discountPrice / p.price) * 100) : 0;
   const from = p.variations?.length ? Math.min(...p.variations.map((v) => v.price)) : p.discountPrice ?? p.price;
   return (
-    <Link href={`/store/${p.storeId}`} className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-[0_6px_20px_rgba(16,40,74,.10)]">
+    <Link href={itemPath(p)} className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-[0_6px_20px_rgba(16,40,74,.10)]">
       <div className="relative aspect-square overflow-hidden bg-bg">
         {p.imageUrl
-          ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt="" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" loading="lazy" />
+          ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt={p.name} className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" loading="lazy" />
           : <div className="flex h-full items-center justify-center text-line"><IconBag className="h-10 w-10" /></div>}
         
       </div>

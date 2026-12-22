@@ -89,10 +89,13 @@ function Orders({ store }: { store: Store }) {
   );
 }
 
-const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '' };
+const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '', brand: '', unit: '', origin: '', highlights: '', specs: '' };
 /** "Half:150, Full:250" <-> [{name, price}] with prices in paisa. */
 const parseOpts = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [n, p] = x.split(':'); return { name: n.trim(), price: toPaisa(p) }; });
 const showOpts = (o: { name: string; price: number }[]) => o.map((x) => `${x.name}:${x.price / 100}`).join(', ');
+/** One fact per line, "Label: value". */
+const parseSpecs = (s: string) => s.split('\n').map((x) => x.split(':')).filter((x) => x.length > 1 && x[0].trim()).map(([l, ...v]) => ({ label: l.trim(), value: v.join(':').trim() })).filter((x) => x.value);
+const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
 function Menu() {
   const items = useApi<Item[]>('/vendor/items');
@@ -108,6 +111,7 @@ function Menu() {
       discountPrice: f.discountPrice ? toPaisa(f.discountPrice) : null, categoryId: f.categoryId ? Number(f.categoryId) : undefined,
       stock: f.stock === '' ? null : Number(f.stock), isVeg: f.isVeg === '' ? undefined : f.isVeg === 'veg',
       variations: parseOpts(f.variations), addons: parseOpts(f.addons), imageUrl: f.imageUrl || undefined, available: true,
+      details: { brand: f.brand || undefined, unit: f.unit || undefined, origin: f.origin || undefined, highlights: lines(f.highlights).slice(0, 8), specs: parseSpecs(f.specs).slice(0, 12) },
     };
     if (editing) await api(`/vendor/items/${editing}`, { method: 'PATCH', body });
     else await api('/vendor/items', { body });
@@ -132,6 +136,8 @@ function Menu() {
                   name: i.name, description: i.description ?? '', price: toRupees(i.price), discountPrice: i.discountPrice != null ? toRupees(i.discountPrice) : '',
                   categoryId: i.categoryId ? String(i.categoryId) : '', stock: i.stock == null ? '' : String(i.stock),
                   isVeg: i.isVeg == null ? '' : i.isVeg ? 'veg' : 'nonveg', variations: showOpts(i.variations), addons: showOpts(i.addons), imageUrl: i.imageUrl ?? '',
+                  brand: i.details?.brand ?? '', unit: i.details?.unit ?? '', origin: i.details?.origin ?? '',
+                  highlights: (i.details?.highlights ?? []).join('\n'), specs: (i.details?.specs ?? []).map((x) => `${x.label}: ${x.value}`).join('\n'),
                 }); }}>Edit</button></td>
               </tr>
             ))}
@@ -158,7 +164,14 @@ function Menu() {
           </Field>
           <Field label="Sizes or options" hint="Example: Half:150, Full:250 (replaces the price)"><input className="input" value={f.variations} onChange={(e) => setF({ ...f, variations: e.target.value })} /></Field>
           <Field label="Add-ons" hint="Example: Extra cheese:50, Achar:20"><input className="input" value={f.addons} onChange={(e) => setF({ ...f, addons: e.target.value })} /></Field>
-          <Field label="Description"><input className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+          <Field label="Description" hint="Shown on the product page and in Google. Say what it is, what's in it and who it's for."><textarea className="input" rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Brand"><input className="input" value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></Field>
+            <Field label="Pack size"><input className="input" placeholder="500 g jar" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
+          </div>
+          <Field label="Made in or grown in"><input className="input" placeholder="Ilam, Koshi Province" value={f.origin} onChange={(e) => setF({ ...f, origin: e.target.value })} /></Field>
+          <Field label="Highlights" hint="One per line, up to 8"><textarea className="input" rows={3} value={f.highlights} onChange={(e) => setF({ ...f, highlights: e.target.value })} /></Field>
+          <Field label="Specifications" hint="One per line, like Warranty: 1 year"><textarea className="input" rows={3} value={f.specs} onChange={(e) => setF({ ...f, specs: e.target.value })} /></Field>
           <Field label="Photo"><input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (file) await a.run(async () => setF({ ...f, imageUrl: await uploadImage(file) })); }} /></Field>
           <div className="flex gap-2">
             <button className="btn-primary" disabled={a.busy || !f.name || !f.price} onClick={save}>{editing ? 'Save' : 'Add item'}</button>
