@@ -9,6 +9,14 @@ const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png',
 
 type UploadedImage = { mimetype: string; size: number; buffer: Buffer };
 
+/** The browser's declared type is not trusted: the first bytes must match it. */
+function looksLike(ext: string, b: Buffer) {
+  if (ext === 'jpg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (ext === 'png') return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (ext === 'webp') return b.subarray(0, 4).toString('ascii') === 'RIFF' && b.subarray(8, 12).toString('ascii') === 'WEBP';
+  return false;
+}
+
 /** Image upload for logos, store covers and item photos. Files are served at /uploads/<name>. */
 @Controller('uploads')
 export class UploadsController {
@@ -17,7 +25,7 @@ export class UploadsController {
   upload(@UploadedFile() file?: UploadedImage) {
     if (!file) throw new BadRequestException('Send an image in the "file" field');
     const ext = TYPES[file.mimetype];
-    if (!ext) throw new BadRequestException('Only JPG, PNG or WebP images');
+    if (!ext || !looksLike(ext, file.buffer)) throw new BadRequestException('Only JPG, PNG or WebP images');
     mkdirSync(UPLOAD_DIR, { recursive: true });
     const name = `${Date.now().toString(36)}-${randomBytes(6).toString('hex')}.${ext}`;
     writeFileSync(join(UPLOAD_DIR, name), file.buffer);

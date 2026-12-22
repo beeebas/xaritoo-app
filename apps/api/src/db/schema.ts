@@ -42,6 +42,14 @@ export const modules = pgTable('modules', {
   defaultCommissionBp: integer('default_commission_bp').notNull().default(1500),
   active: boolean('active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** Short line shown under the name on the home page and module page. */
+  tagline: text('tagline'),
+  /** Icon key the website maps to a drawn icon (bowl, basket, bag, box, pill, tool, building, tag). */
+  icon: varchar('icon', { length: 20 }),
+  /** Hex colour for the module's circle and page header. */
+  color: varchar('color', { length: 9 }),
+  /** Inactive modules with this on show greyed out as "Soon"; off hides them. */
+  comingSoon: boolean('coming_soon').notNull().default(false),
 });
 
 /**
@@ -331,7 +339,38 @@ export const coupons = pgTable('coupons', {
   startsAt: timestamp('starts_at', { withTimezone: true }),
   endsAt: timestamp('ends_at', { withTimezone: true }),
   active: boolean('active').notNull().default(true),
+  /** Shown on the Deals page so customers can find and copy it. */
+  showPublic: boolean('show_public').notNull().default(false),
+  title: text('title'),
 });
+
+/**
+ * Banners and paid placements the owner manages from admin.
+ * hero: home carousel. side: the two tiles beside it. strip: wide banner lower on the home page.
+ * module: top of a module's store list. store: pins a store first in listings as Sponsored.
+ */
+export const promotions = pgTable('promotions', {
+  id: serial('id').primaryKey(),
+  placement: varchar('placement', { length: 12 }).notNull(),
+  moduleId: integer('module_id').references(() => modules.id),
+  storeId: integer('store_id').references(() => stores.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  subtitle: text('subtitle'),
+  ctaLabel: text('cta_label'),
+  linkUrl: text('link_url'),
+  imageUrl: text('image_url'),
+  bgColor: varchar('bg_color', { length: 9 }),
+  textColor: varchar('text_color', { length: 9 }),
+  /** Advertiser name. When set the placement is labelled Sponsored. */
+  sponsor: text('sponsor'),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  views: integer('views').notNull().default(0),
+  clicks: integer('clicks').notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [index('promotions_placement_idx').on(t.placement, t.active)]);
 
 export const reviews = pgTable('reviews', {
   id: serial('id').primaryKey(),

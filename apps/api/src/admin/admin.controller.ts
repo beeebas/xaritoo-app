@@ -5,6 +5,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, MaxLength, Min,
+  Matches,
 } from 'class-validator';
 import { and, count, desc, eq, gte, inArray, sql, sum } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
@@ -69,6 +70,8 @@ class CouponDto {
   @IsOptional() @IsInt() storeId?: number;
   @IsOptional() @Type(() => Date) startsAt?: Date;
   @IsOptional() @Type(() => Date) endsAt?: Date;
+  @IsOptional() @IsBoolean() showPublic?: boolean;
+  @IsOptional() @IsString() @MaxLength(80) title?: string;
 }
 
 class AmountDto {
@@ -85,6 +88,10 @@ class ModuleDto {
   @IsOptional() @IsInt() @Min(0) @Max(10000) defaultCommissionBp?: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @IsInt() sortOrder?: number;
+  @IsOptional() @IsString() @MaxLength(140) tagline?: string;
+  @IsOptional() @IsIn(['bowl', 'basket', 'bag', 'box', 'pill', 'tool', 'building', 'tag', 'store', 'bike']) icon?: string;
+  @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/, { message: 'Colours look like #FFE8D6' }) color?: string;
+  @IsOptional() @IsBoolean() comingSoon?: boolean;
 }
 
 class ParcelCategoryUpdateDto {
@@ -115,6 +122,8 @@ class UserUpdateDto {
 class CouponUpdateDto {
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @Type(() => Date) endsAt?: Date;
+  @IsOptional() @IsBoolean() showPublic?: boolean;
+  @IsOptional() @IsString() @MaxLength(80) title?: string;
 }
 
 /** Zone edits run through the same checks as creating a zone. */

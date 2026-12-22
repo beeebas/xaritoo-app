@@ -11,5 +11,5 @@ export type Item = {
 };
 export type StoreCard = {
   id: number; name: string; address: string; logoUrl: string | null; coverUrl: string | null; isOpen: boolean; minOrder: number;
-  prepMinutes: number; packagingFee: number; distanceKm: number; deliveryFee: number; etaMinutes: number; rating: number | null; moduleId: number; isDemo?: boolean;
+  prepMinutes: number; packagingFee: number; distanceKm: number; deliveryFee: number; etaMinutes: number; rating: number | null; moduleId: number; isDemo?: boolean; sponsored?: boolean;
 };

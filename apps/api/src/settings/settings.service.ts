@@ -17,9 +17,32 @@ export type SettingsShape = {
   };
   sms: { provider: 'sparrow' | 'log'; token: string; from: string };
   app: { otpDevEcho: boolean; storeAcceptTimeoutMin: number; referralBonus: number };
+  home: HomeLayout;
+};
+
+export const SECTION_KINDS = ['hero', 'modules', 'offers', 'stores', 'products', 'strip', 'tiles', 'trust'] as const;
+export type SectionKind = (typeof SECTION_KINDS)[number];
+export type HomeSection = { id: string; kind: SectionKind; title: string; subtitle?: string; module?: string; limit?: number; active: boolean };
+export type HomeLayout = {
+  announcement: { active: boolean; text: string; linkUrl: string };
+  sections: HomeSection[];
+};
+
+/** The home page as it ships. Owners reorder, rename, hide or add sections in admin. */
+export const DEFAULT_HOME: HomeLayout = {
+  announcement: { active: true, text: 'Now delivering in 10 cities across Bagmati, Koshi and Lumbini. Pay with eSewa, Khalti or cash on delivery.', linkUrl: '' },
+  sections: [
+    { id: 'hero', kind: 'hero', title: 'Featured', active: true },
+    { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
+    { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
+    { id: 'stores', kind: 'stores', title: 'Popular stores', active: true, limit: 8 },
+    { id: 'strip', kind: 'strip', title: 'Promotions', active: true },
+    { id: 'products', kind: 'products', title: 'Just for you', active: true, limit: 18 },
+    { id: 'tiles', kind: 'tiles', title: 'Parcel and selling', active: true },
+  ],
 };
 export type SettingsGroup = keyof SettingsShape;
-export const GROUPS: SettingsGroup[] = ['business', 'payments', 'sms', 'app'];
+export const GROUPS: SettingsGroup[] = ['business', 'payments', 'sms', 'app', 'home'];
 
 /** Fields that are secrets: masked when read, kept when the admin saves the masked value back. */
 const SECRET_PATHS = ['payments.esewa.secret', 'payments.khalti.secretKey', 'sms.token'];
@@ -49,6 +72,7 @@ function defaults(): SettingsShape {
       otpDevEcho: env.OTP_DEV_ECHO === 'true', storeAcceptTimeoutMin: Number(env.STORE_ACCEPT_TIMEOUT_MIN ?? 8),
       referralBonus: 0,
     },
+    home: JSON.parse(JSON.stringify(DEFAULT_HOME)),
   };
 }
 
@@ -118,6 +142,12 @@ export class SettingsService {
       .onConflictDoUpdate({ target: settings.key, set: { value: next } });
     this.cache = undefined;
     return (await this.masked())[group];
+  }
+
+  /** Saves a whole group as given (no merge), for structured content such as the home layout. */
+  async replace<K extends SettingsGroup>(group: K, value: SettingsShape[K]) {
+    await this.db.insert(settings).values({ key: group, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+    this.cache = undefined;
   }
 
   /** What the website and apps may see without logging in. */

@@ -1,10 +1,10 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { Type } from 'class-transformer';
 import { IsLatitude, IsLongitude } from 'class-validator';
 import { Public } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { modules, parcelCategories } from '../db/schema';
+import { parcelCategories } from '../db/schema';
 import { ZonesService } from './zones.service';
 
 class PointQuery {
@@ -21,11 +21,6 @@ export class ZonesController {
   @Get('zones/resolve')
   resolve(@Query() q: PointQuery) {
     return this.zones.resolve(q.lat, q.lng);
-  }
-
-  @Get('modules')
-  modules() {
-    return this.db.select().from(modules).where(eq(modules.active, true)).orderBy(asc(modules.sortOrder));
   }
 
   @Get('parcel/categories')

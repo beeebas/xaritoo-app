@@ -19,6 +19,7 @@ export default function StoreCard({ s }: { s: Store }) {
         <span className={`absolute left-3 top-3 rounded-md px-2 py-1 text-xs font-semibold ${s.isOpen ? 'bg-white text-ink' : 'bg-ink text-white'}`}>
           {s.isOpen ? `${s.etaMinutes} min` : 'Closed now'}
         </span>
+        {s.sponsored && !s.isDemo && <span className="absolute right-3 top-3 rounded-md bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate">Sponsored</span>}
         {s.isDemo && <span className="absolute right-3 top-3 rounded-md bg-white/90 px-2 py-1 text-[11px] font-medium text-slate" title="Sample store for previewing Xaritoo">Sample</span>}
       </div>
       <div className="flex flex-1 flex-col p-4">

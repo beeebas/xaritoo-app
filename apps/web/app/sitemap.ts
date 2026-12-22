@@ -8,7 +8,7 @@ type Feed = { stores: { id: number; name: string; createdAt: string }[]; items: 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const feed = await serverApi<Feed>('/seo/sitemap');
   const now = new Date();
-  const fixed = ['', '/shop', '/shop?module=food', '/shop?module=grocery', '/shop?module=ecommerce', '/parcel', '/vendor', '/rider', '/about', '/help', '/contact', '/terms', '/privacy', '/returns']
+  const fixed = ['', '/shop', '/shop?module=food', '/shop?module=grocery', '/shop?module=ecommerce', '/parcel', '/deals', '/vendor', '/rider', '/about', '/help', '/contact', '/terms', '/privacy', '/returns']
     .map((p) => ({ url: `${SITE}${p}`, lastModified: now, changeFrequency: 'weekly' as const, priority: p === '' ? 1 : 0.6 }));
   return [
     ...fixed,

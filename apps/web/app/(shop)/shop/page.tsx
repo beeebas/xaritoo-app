@@ -9,16 +9,53 @@ import { api } from '@/lib/api';
 import { CITIES, Loc, saveLocation, useLocation } from '@/lib/hooks';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import type { StoreCard as Store } from '@/lib/types';
-import { IconBag, IconBasket, IconBowl, IconBox, IconPin } from '@/components/icons';
+import { IconPin } from '@/components/icons';
+import { ModuleIcon, PromoLink, SponsoredTag, deepen, inkOn, useHome } from '@/lib/content';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
 type Resolve = { zone: { id: number; name: string } | null; modules: { id: number; slug: string; name: string; kind: string }[] };
 
-const ICON: Record<string, (p: { className?: string }) => React.JSX.Element> = { food: IconBowl, grocery: IconBasket, ecommerce: IconBag, parcel: IconBox, pharmacy: IconBag };
 function ModIcon({ slug, className }: { slug: string; className?: string }) {
-  const I = ICON[slug] ?? IconBag;
-  return <I className={className} />;
+  const { data } = useHome();
+  return <ModuleIcon icon={data?.modules.find((m) => m.slug === slug)?.icon ?? null} className={className} />;
+}
+
+/** The chosen service's colour band, tagline and the owner's banners for it. */
+function ModuleTop({ slug }: { slug: string }) {
+  const { data } = useHome(slug);
+  const m = data?.module;
+  const promos = data?.promotions.module ?? [];
+  if (!m) return null;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-4 rounded-2xl p-5" style={{ background: m.color ?? '#ECEFF3', color: deepen(m.color) }}>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/70"><ModuleIcon icon={m.icon} className="h-7 w-7" /></span>
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold leading-tight text-ink">{m.name}</h2>
+          {m.tagline && <p className="text-sm text-ink/75">{m.tagline}</p>}
+        </div>
+      </div>
+      {!!promos.length && (
+        <div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0">
+          {promos.slice(0, 4).map((p) => {
+            const bg = p.bgColor ?? '#10284A';
+            return (
+              <PromoLink key={p.id} p={p} className="flex w-[85%] shrink-0 snap-start items-center gap-4 rounded-2xl p-5 lg:w-auto" style={{ background: bg, color: p.textColor ?? inkOn(bg) }}>
+                <div className="min-w-0 flex-1">
+                  {p.sponsored && <div className="mb-1"><SponsoredTag light /></div>}
+                  <div className="text-lg font-bold leading-tight">{p.title}</div>
+                  {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
+                  {p.ctaLabel && p.linkUrl && <span className="mt-2 inline-block text-sm font-semibold underline underline-offset-4">{p.ctaLabel}</span>}
+                </div>
+                {p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" className="h-20 w-20 shrink-0 rounded-xl object-cover" />}
+              </PromoLink>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function LocationPicker({ onDone }: { onDone: () => void }) {
@@ -64,6 +101,8 @@ function Home() {
   const [module, setModule] = useState<string | null>(null);
   const [stores, setStores] = useState<Store[] | null>(null);
   const [q, setQ] = useState('');
+  const [typed, setTyped] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
 
   useEffect(() => { setPicking(params.get('pick') === '1'); }, [params]);
 
@@ -126,8 +165,9 @@ function Home() {
 
       {module && (
         <>
-          <input className="input rounded-full py-3 text-base" placeholder="Search restaurants and stores" value={q} onChange={(e) => setQ(e.target.value)} />
-          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>No stores here yet.</Empty> : (
+          <ModuleTop slug={module} />
+          <input className="input rounded-full py-3 text-base" placeholder="Search restaurants and stores" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search stores" />
+          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>{q ? `No stores match "${q}".` : 'No stores here yet. New stores join every week.'}</Empty> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {stores.map((s) => <StoreCard key={s.id} s={s} />)}
             </div>

@@ -8,6 +8,7 @@ import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { SmsService } from './auth/sms.service';
 import { UsersController } from './users/users.controller';
+import { ContentController } from './content/content.controller';
 import { ZonesController } from './zones/zones.controller';
 import { ZonesService } from './zones/zones.service';
 import { CatalogController } from './catalog/catalog.controller';
@@ -71,7 +72,7 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 120) }]),
   ],
   controllers: [
-    HealthController, AuthController, UsersController, ZonesController, CatalogController, VendorController,
+    HealthController, AuthController, UsersController, ContentController, ZonesController, CatalogController, VendorController,
     OrdersController, RidersController, PaymentsController, AdminController, SettingsController, UploadsController,
     DemoController,
   ],

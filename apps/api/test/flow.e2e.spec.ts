@@ -400,6 +400,100 @@ describe('Phase 1 flows', () => {
     const after = await http.get('/v1/stores').query(KTM).expect(200);
     expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
   });
+  it('owner manages the home page, banners, sponsored stores, deals and service switches', async () => {
+    // Home page ships with a default layout and the public modules list.
+    const home = await http.get('/v1/home').expect(200);
+    expect(home.body.sections.map((x: { kind: string }) => x.kind)).toEqual(expect.arrayContaining(['hero', 'modules', 'stores']));
+    const slugs = home.body.modules.map((m: { slug: string }) => m.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['food', 'pharmacy', 'services']));
+    expect(home.body.modules.find((m: { slug: string }) => m.slug === 'services')).toMatchObject({ active: false, comingSoon: true });
+
+    // Only admins can edit, and bad input is refused.
+    await http.put('/v1/admin/home').set(as(customerT)).send(home.body).expect(403);
+    await http.put('/v1/admin/settings/home').set(as(adminT)).send({}).expect(400);
+    const layout = {
+      announcement: { active: true, text: 'Dashain sale is on', linkUrl: '/deals' },
+      sections: [
+        { id: 'hero', kind: 'hero', title: 'Featured', active: true },
+        { id: 'food-picks', kind: 'stores', title: 'Hungry?', module: 'food', limit: 4, active: true },
+        { id: 'offers', kind: 'offers', title: 'Offers', active: false },
+      ],
+    };
+    await http.put('/v1/admin/home').set(as(adminT)).send({ ...layout, announcement: { ...layout.announcement, linkUrl: 'javascript:alert(1)' } }).expect(400);
+    await http.put('/v1/admin/home').set(as(adminT)).send({ ...layout, sections: [...layout.sections, { id: 'hero', kind: 'hero', title: 'x', active: true }] }).expect(400);
+    await http.put('/v1/admin/home').set(as(adminT)).send({ ...layout, sections: [{ id: 'x', kind: 'stores', title: 'x', module: 'nope', active: true }] }).expect(400);
+    await http.put('/v1/admin/home').set(as(adminT)).send(layout).expect(200);
+    const after = await http.get('/v1/home').expect(200);
+    expect(after.body.announcement.text).toBe('Dashain sale is on');
+    expect(after.body.sections.map((x: { id: string }) => x.id)).toEqual(['hero', 'food-picks']); // hidden section left out
+
+    // Banners: link and colour checks, scheduling, view and click counts.
+    const base = { placement: 'hero', title: 'Momo week', linkUrl: '/shop?module=food', bgColor: '#FA812F' };
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, linkUrl: 'javascript:alert(1)' }).expect(400);
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, bgColor: 'red' }).expect(400);
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, placement: 'module' }).expect(400);
+    await http.post('/v1/admin/promotions').set(as(customerT)).send(base).expect(403);
+    const hero = await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, sponsor: 'Momo House' }).expect(201);
+    const future = await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, title: 'Later', startsAt: new Date(Date.now() + 864e5) }).expect(201);
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ ...base, title: 'Bad dates', startsAt: new Date(Date.now() + 864e5), endsAt: new Date() }).expect(400);
+    const mod = await http.post('/v1/admin/promotions').set(as(adminT)).send({ placement: 'module', module: 'food', title: 'Free delivery on food' }).expect(201);
+
+    const shown = await http.get('/v1/home').expect(200);
+    const heroIds = shown.body.promotions.hero.map((p: { id: number }) => p.id);
+    expect(heroIds).toContain(hero.body.id);
+    expect(heroIds).not.toContain(future.body.id); // not started yet
+    expect(shown.body.promotions.hero.find((p: { id: number }) => p.id === hero.body.id).sponsored).toBe(true);
+    const foodPage = await http.get('/v1/home').query({ module: 'food' }).expect(200);
+    expect(foodPage.body.promotions.module.map((p: { id: number }) => p.id)).toEqual([mod.body.id]);
+    await http.get('/v1/home').query({ module: 'nope' }).expect(404);
+
+    await http.post('/v1/promotions/views').send({ ids: [hero.body.id, hero.body.id, future.body.id] }).expect(201);
+    await http.post(`/v1/promotions/${hero.body.id}/click`).expect(201);
+    await http.post(`/v1/promotions/${future.body.id}/click`).expect(201);
+    const stats = await http.get('/v1/admin/promotions').set(as(adminT)).expect(200);
+    const h = stats.body.find((p: { id: number }) => p.id === hero.body.id);
+    expect(h).toMatchObject({ views: 1, clicks: 1, ctr: 100, state: 'running' });
+    expect(stats.body.find((p: { id: number }) => p.id === future.body.id)).toMatchObject({ views: 0, clicks: 0, state: 'scheduled' });
+
+    const cleared = await http.patch(`/v1/admin/promotions/${hero.body.id}`).set(as(adminT)).send({ sponsor: null, subtitle: null, module: null }).expect(200);
+    expect(cleared.body).toMatchObject({ sponsor: null, subtitle: null, title: 'Momo week' });
+    await http.patch(`/v1/admin/promotions/${mod.body.id}`).set(as(adminT)).send({ module: null }).expect(400); // a service banner needs its service
+    await http.patch(`/v1/admin/promotions/${hero.body.id}`).set(as(adminT)).send({ active: false }).expect(200);
+    expect((await http.get('/v1/home').expect(200)).body.promotions.hero.map((p: { id: number }) => p.id)).not.toContain(hero.body.id);
+    await http.delete(`/v1/admin/promotions/${future.body.id}`).set(as(adminT)).expect(200);
+    await http.delete(`/v1/admin/promotions/${future.body.id}`).set(as(adminT)).expect(404);
+
+    // A sponsored store is pinned first and labelled.
+    const before = await http.get('/v1/stores').query(KTM).expect(200);
+    const last = before.body[before.body.length - 1];
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ placement: 'store', title: 'x' }).expect(400);
+    await http.post('/v1/admin/promotions').set(as(adminT)).send({ placement: 'store', title: 'Featured store', storeId: last.id, sponsor: 'Store owner' }).expect(201);
+    const pinned = await http.get('/v1/stores').query(KTM).expect(200);
+    expect(pinned.body[0]).toMatchObject({ id: last.id, sponsored: true });
+
+    // Deals: discounted items and public coupons only.
+    await http.patch(`/v1/vendor/items/${momoId}`).set(as(vendorT)).send({ discountPrice: 15000 }).expect(200);
+    await http.post('/v1/admin/coupons').set(as(adminT)).send({ code: 'PUBLIC10', type: 'percent', value: 1000, showPublic: true, title: '10% off your order' }).expect(201);
+    await http.post('/v1/admin/coupons').set(as(adminT)).send({ code: 'SECRET20', type: 'percent', value: 2000 }).expect(201);
+    const deals = await http.get('/v1/deals').query(KTM).expect(200);
+    expect(deals.body.items.some((i: { id: number; percentOff: number }) => i.id === momoId && i.percentOff > 0)).toBe(true);
+    const codes = deals.body.coupons.map((c: { code: string }) => c.code);
+    expect(codes).toContain('PUBLIC10');
+    expect(codes).not.toContain('SECRET20');
+
+    // Switching a service off hides its stores and stops its orders; the owner can mark it coming soon.
+    const mods = await http.get('/v1/admin/modules').set(as(adminT)).expect(200);
+    const food = mods.body.find((m: { slug: string }) => m.slug === 'food');
+    await http.patch(`/v1/admin/modules/${food.id}`).set(as(adminT)).send({ color: 'orange' }).expect(400);
+    await http.patch(`/v1/admin/modules/${food.id}`).set(as(adminT)).send({ active: false, comingSoon: false }).expect(200);
+    const hidden = await http.get('/v1/stores').query({ ...KTM, module: 'food' }).expect(200);
+    expect(hidden.body).toHaveLength(0);
+    expect((await http.get('/v1/modules').expect(200)).body.map((m: { slug: string }) => m.slug)).not.toContain('food');
+    await http.post('/v1/orders').set(as(customerT)).send({ storeId, drop: HOME, paymentMethod: 'cod', items: [{ itemId: cokeId, quantity: 1 }] }).expect(400);
+    await http.patch(`/v1/admin/modules/${food.id}`).set(as(adminT)).send({ active: true, tagline: 'Hot food near you' }).expect(200);
+    expect((await http.get('/v1/modules').expect(200)).body.find((m: { slug: string }) => m.slug === 'food').tagline).toBe('Hot food near you');
+  });
+
   it('signs up and logs in with email and password, without leaking the hash', async () => {
     const reg = await http.post('/v1/auth/register').send({ name: 'Sita Rai', email: ' Sita@Example.com ', password: 'goodpass1' }).expect(201);
     expect(reg.body.accessToken).toBeTruthy();

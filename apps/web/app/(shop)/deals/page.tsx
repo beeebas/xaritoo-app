@@ -1,0 +1,95 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
+import { Empty } from '@/components/ui';
+import { api } from '@/lib/api';
+import { money } from '@/lib/format';
+import { useLocation } from '@/lib/hooks';
+
+type Deal = ProductHit & { percentOff: number };
+type Coupon = {
+  code: string; title: string | null; type: 'percent' | 'flat'; value: number; maxDiscount: number | null;
+  minOrder: number; firstOrderOnly: boolean; endsAt: string | null; module: string | null;
+};
+
+function couponLine(c: Coupon) {
+  const off = c.type === 'percent' ? `${c.value / 100}% off` : `${money(c.value)} off`;
+  const parts = [off];
+  if (c.maxDiscount) parts.push(`up to ${money(c.maxDiscount)}`);
+  if (c.minOrder) parts.push(`on orders over ${money(c.minOrder)}`);
+  return parts.join(' ');
+}
+
+function CouponCard({ c }: { c: Coupon }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(c.code); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* clipboard blocked */ }
+  };
+  return (
+    <li className="flex items-stretch overflow-hidden rounded-xl border border-dashed border-brand bg-white">
+      <div className="flex-1 p-4">
+        <div className="font-bold">{c.title || couponLine(c)}</div>
+        <p className="mt-0.5 text-sm text-slate">
+          {c.title ? `${couponLine(c)}. ` : ''}
+          {c.module ? `${c.module} only. ` : ''}
+          {c.firstOrderOnly ? 'First order only. ' : ''}
+          {c.endsAt ? `Ends ${new Date(c.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.` : ''}
+        </p>
+      </div>
+      <button onClick={copy} className="flex w-28 shrink-0 flex-col items-center justify-center border-l border-dashed border-brand bg-brand-soft px-2 text-center" aria-label={`Copy code ${c.code}`}>
+        <span className="font-mono text-[15px] font-bold tracking-wider">{c.code}</span>
+        <span className="text-xs font-semibold text-brand-text" aria-live="polite">{copied ? 'Copied' : 'Tap to copy'}</span>
+      </button>
+    </li>
+  );
+}
+
+export default function DealsPage() {
+  const loc = useLocation();
+  const [data, setData] = useState<{ items: Deal[]; coupons: Coupon[] } | null>(null);
+  const [min, setMin] = useState(0);
+  useEffect(() => {
+    if (!loc) return;
+    api<{ items: Deal[]; coupons: Coupon[] }>(`/deals?lat=${loc.lat}&lng=${loc.lng}`).then(setData).catch(() => setData({ items: [], coupons: [] }));
+  }, [loc]);
+  const shown = useMemo(() => data?.items.filter((d) => d.percentOff >= min) ?? null, [data, min]);
+
+  return (
+    <div className="space-y-6 py-2">
+      <div>
+        <h1 className="display text-[26px] font-bold lg:text-[32px]">Deals</h1>
+        <p className="text-slate">Discounts from stores near {loc?.line ?? 'you'}, biggest saving first.</p>
+      </div>
+
+      {!!data?.coupons.length && (
+        <section aria-labelledby="codes">
+          <h2 id="codes" className="mb-3 text-lg font-bold">Codes to use at checkout</h2>
+          <ul className="grid gap-3 md:grid-cols-2">{data.coupons.map((c) => <CouponCard key={c.code} c={c} />)}</ul>
+        </section>
+      )}
+
+      <section aria-labelledby="items">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="items" className="text-lg font-bold">Discounted items</h2>
+          <div className="flex gap-2" role="group" aria-label="Minimum discount">
+            {[0, 10, 20, 30].map((n) => (
+              <button key={n} onClick={() => setMin(n)} aria-pressed={min === n}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${min === n ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
+                {n ? `${n}%+ off` : 'All'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {!shown ? (
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">{Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+        ) : !shown.length ? (
+          <Empty>No discounts {min ? `of ${min}% or more ` : ''}near you right now. <Link className="link" href="/shop">Browse stores</Link></Empty>
+        ) : (
+          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">{shown.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
+        )}
+      </section>
+    </div>
+  );
+}

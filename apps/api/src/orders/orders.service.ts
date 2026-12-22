@@ -87,6 +87,7 @@ export class OrdersService {
       : 0;
     const total = subtotal + packagingFee + deliveryFee + tip - discount;
     const [module] = await tx.select().from(modules).where(eq(modules.id, store.moduleId));
+    if (!module?.active) throw new BadRequestException(`${module?.name ?? 'This service'} is not taking orders right now`);
     const commissionBp = store.commissionBp ?? module.defaultCommissionBp;
     const vat = await this.includedVat(tx, zone, subtotal);
 

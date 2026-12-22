@@ -29,6 +29,13 @@
       "when": 1797600000000,
       "tag": "0003_email_google_login",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0004_home_content_and_ads",
+      "breakpoints": true
     }
   ]
 }

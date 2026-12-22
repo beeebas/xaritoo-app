@@ -25,11 +25,13 @@ export const LAUNCH_ZONES = [
 ];
 
 const MODULES = [
-  { slug: 'food', name: 'Food', kind: 'goods', defaultCommissionBp: 1800, sortOrder: 1, active: true },
-  { slug: 'grocery', name: 'Grocery and Mart', kind: 'goods', defaultCommissionBp: 1000, sortOrder: 2, active: true },
-  { slug: 'ecommerce', name: 'Shop', kind: 'goods', defaultCommissionBp: 1200, sortOrder: 3, active: true },
-  { slug: 'parcel', name: 'Parcel', kind: 'parcel', defaultCommissionBp: 0, sortOrder: 4, active: true },
-  { slug: 'pharmacy', name: 'Pharmacy', kind: 'goods', defaultCommissionBp: 1000, sortOrder: 5, active: false },
+  { slug: 'food', name: 'Food', kind: 'goods', defaultCommissionBp: 1800, sortOrder: 1, active: true, icon: 'bowl', color: '#FFE8D6', tagline: 'Momo, khaja and meals from restaurants near you' },
+  { slug: 'grocery', name: 'Grocery and Mart', kind: 'goods', defaultCommissionBp: 1000, sortOrder: 2, active: true, icon: 'basket', color: '#DDF3E4', tagline: 'Rice, dal, vegetables and daily needs' },
+  { slug: 'ecommerce', name: 'Shop', kind: 'goods', defaultCommissionBp: 1200, sortOrder: 3, active: true, icon: 'bag', color: '#E3ECFB', tagline: 'Shoes, clothes, gadgets and gifts' },
+  { slug: 'parcel', name: 'Parcel', kind: 'parcel', defaultCommissionBp: 0, sortOrder: 4, active: true, icon: 'box', color: '#F3E5F7', tagline: 'Send anything across town' },
+  { slug: 'pharmacy', name: 'Pharmacy', kind: 'goods', defaultCommissionBp: 1000, sortOrder: 5, active: false, icon: 'pill', color: '#E0F2F1', tagline: 'Medicines and health products from licensed pharmacies', comingSoon: true },
+  { slug: 'services', name: 'Services', kind: 'booking', defaultCommissionBp: 1500, sortOrder: 6, active: false, icon: 'tool', color: '#FFF4CC', tagline: 'Plumbers, electricians, cleaners and tutors', comingSoon: true },
+  { slug: 'wholesale', name: 'Wholesale', kind: 'goods', defaultCommissionBp: 800, sortOrder: 7, active: false, icon: 'building', color: '#ECEFF3', tagline: 'Buy in bulk for your shop or salon', comingSoon: true },
 ];
 
 const PHASE1_ZONE_MODULES = ['food', 'grocery', 'ecommerce', 'parcel'];

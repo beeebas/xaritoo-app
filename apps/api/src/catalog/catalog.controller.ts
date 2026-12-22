@@ -1,11 +1,11 @@
 import { Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsLatitude, IsLongitude, IsOptional, IsString, MaxLength } from 'class-validator';
-import { and, asc, eq, ilike, inArray, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import { Public } from '../common/auth';
 import { roadKm } from '../common/geo';
 import { DB, Database } from '../db/db.module';
-import { categories, items, modules, stores } from '../db/schema';
+import { categories, items, modules, promotions, stores } from '../db/schema';
 import { ZonesService } from '../zones/zones.service';
 
 class StoreQuery {
@@ -27,16 +27,37 @@ const publicStore = {
 export class CatalogController {
   constructor(@Inject(DB) private readonly db: Database, private readonly zones: ZonesService) {}
 
+  /** Stores only show while their module is switched on. */
+  private async liveModuleIds() {
+    return (await this.db.select({ id: modules.id }).from(modules).where(eq(modules.active, true))).map((m) => m.id);
+  }
+
+  /** Store ids with a running paid placement, for this module or for all modules. */
+  private async sponsoredStoreIds(moduleId?: number) {
+    const now = new Date();
+    const rows = await this.db.select({ storeId: promotions.storeId, sortOrder: promotions.sortOrder }).from(promotions).where(and(
+      eq(promotions.placement, 'store'), eq(promotions.active, true),
+      or(isNull(promotions.startsAt), lte(promotions.startsAt, now)), or(isNull(promotions.endsAt), gt(promotions.endsAt, now)),
+      moduleId ? or(isNull(promotions.moduleId), eq(promotions.moduleId, moduleId)) : undefined,
+    ));
+    return new Map(rows.filter((r) => r.storeId).map((r) => [r.storeId!, r.sortOrder]));
+  }
+
   /** Approved stores in the customer's zone, nearest first, with delivery fee and time estimate. */
   @Get('stores')
   async list(@Query() q: StoreQuery) {
     const zone = await this.zones.requireZone(q.lat, q.lng);
-    const conds = [eq(stores.zoneId, zone.id), eq(stores.status, 'approved')];
+    const live = await this.liveModuleIds();
+    if (!live.length) return [];
+    const conds = [eq(stores.zoneId, zone.id), eq(stores.status, 'approved'), inArray(stores.moduleId, live)];
+    let moduleId: number | undefined;
     if (q.module) {
       const [m] = await this.db.select().from(modules).where(eq(modules.slug, q.module));
-      if (!m) return [];
+      if (!m || !m.active) return [];
+      moduleId = m.id;
       conds.push(eq(stores.moduleId, m.id));
     }
+    const sponsored = await this.sponsoredStoreIds(moduleId);
     if (q.q) conds.push(ilike(stores.name, `%${q.q}%`));
     const rows = await this.db.select(publicStore).from(stores).where(and(...conds));
     return rows
@@ -51,10 +72,14 @@ export class CatalogController {
           deliverable: deliveryFee !== null,
           etaMinutes: s.prepMinutes + Math.ceil(km * 4) + 5,
           rating: s.ratingCount ? Math.round((s.ratingSum / s.ratingCount) * 10) / 10 : null,
+          sponsored: sponsored.has(s.id) && s.isOpen,
         };
       })
       .filter((s) => s.deliverable)
-      .sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || a.distanceKm - b.distanceKm);
+      .sort((a, b) =>
+        Number(b.sponsored) - Number(a.sponsored)
+        || (a.sponsored && b.sponsored ? sponsored.get(a.id)! - sponsored.get(b.id)! : 0)
+        || Number(b.isOpen) - Number(a.isOpen) || a.distanceKm - b.distanceKm);
   }
 
   @Get('stores/:id')
@@ -113,10 +138,12 @@ export class CatalogController {
   async search(@Query() q: StoreQuery) {
     const zone = await this.zones.requireZone(q.lat, q.lng);
     const term = `%${(q.q ?? '').trim()}%`;
+    const live = await this.liveModuleIds();
+    if (!live.length) return { stores: [], items: [] };
     const zoneStores = await this.db
       .select(publicStore)
       .from(stores)
-      .where(and(eq(stores.zoneId, zone.id), eq(stores.status, 'approved')));
+      .where(and(eq(stores.zoneId, zone.id), eq(stores.status, 'approved'), inArray(stores.moduleId, live)));
     if (!zoneStores.length) return { stores: [], items: [] };
     const ids = zoneStores.map((s) => s.id);
     const matchedItems = await this.db

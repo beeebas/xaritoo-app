@@ -23,6 +23,7 @@ export class SettingsController {
   @Put('admin/settings/:group')
   save(@Param('group') group: string, @Body() body: Record<string, unknown>) {
     if (!GROUPS.includes(group as SettingsGroup)) throw new BadRequestException('Unknown settings group');
+    if (group === 'home') throw new BadRequestException('Edit the home page at PUT /admin/home');
     return this.settings.save(group as SettingsGroup, body as never);
   }
 }

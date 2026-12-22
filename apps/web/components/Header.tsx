@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { useMe } from '@/lib/hooks';
@@ -12,41 +13,78 @@ import BottomNav from './BottomNav';
 type PublicSettings = { business: { name: string; logoUrl: string; primaryColor: string } };
 
 /** Main sections. `href: null` = not built yet; shown with a Coming soon label and never as a link. */
-export const NAV: { label: string; href: string | null }[] = [
-  { label: 'Home', href: '/' },
-  { label: 'Shop', href: '/shop' },
-  { label: 'Food', href: '/shop?module=food' },
-  { label: 'Grocery', href: '/shop?module=grocery' },
-  { label: 'Delivery', href: '/parcel' },
-  { label: 'Services', href: null },
-  { label: 'Business', href: null },
-  { label: 'Deals', href: null },
-];
+type NavItem = { label: string; href: string | null };
 
-const ANNOUNCE_KEY = 'xr.announce.v1';
+/** Menu built from the services the owner has switched on (or marked coming soon) in admin. */
+function useNav(): NavItem[] {
+  const { data } = useHome();
+  const mods = data?.modules ?? [];
+  // Coming-soon services stay out of the top bar (they show on the home page and footer) so it fits one line.
+  return [
+    { label: 'Home', href: '/' },
+    ...mods.filter((m) => m.active).map((m) => ({ label: m.kind === 'parcel' ? 'Parcel' : m.name, href: moduleHref(m) })),
+    { label: 'All stores', href: '/shop' },
+    { label: 'Deals', href: '/deals' },
+  ];}
 
+/** The owner's announcement bar. Dismissing hides this text only; a new message shows again. */
 function Announcement() {
-  const [show, setShow] = useState(false);
+  const { data } = useHome();
+  const a = data?.announcement;
+  const key = a ? `xr.announce.${a.text.length}.${a.text.slice(0, 24)}` : '';
+  const [hidden, setHidden] = useState(true);
   useEffect(() => {
-    try { setShow(localStorage.getItem(ANNOUNCE_KEY) !== 'off'); } catch { setShow(true); }
-  }, []);
-  if (!show) return null;
+    if (!key) return;
+    try { setHidden(localStorage.getItem(key) === 'off'); } catch { setHidden(false); }
+  }, [key]);
+  if (!a?.active || !a.text || hidden) return null;
+  const text = <span className="text-white/90">{a.text}</span>;
   return (
     <div className="bg-ink text-white">
       <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-1.5 text-[13px] lg:px-6">
-        <p className="flex-1 text-center text-white/90">
-          Now delivering in 10 cities across Bagmati, Koshi and Lumbini. Pay with eSewa, Khalti or cash on delivery.
+        <p className="flex-1 text-center">
+          {a.linkUrl ? <Link href={a.linkUrl} className="underline-offset-2 hover:underline">{text}</Link> : text}
         </p>
         <button
           aria-label="Dismiss announcement"
           className="rounded p-1 text-white/70 hover:text-white"
-          onClick={() => { setShow(false); try { localStorage.setItem(ANNOUNCE_KEY, 'off'); } catch { /* private mode */ } }}
+          onClick={() => { setHidden(true); try { localStorage.setItem(key, 'off'); } catch { /* private mode */ } }}
         >
           <IconClose className="h-4 w-4" />
         </button>
       </div>
     </div>
   );
+}
+
+/** Desktop section links. /shop and each /shop?module= link are told apart by the module in the address. */
+function NavLinks({ nav, module }: { nav: NavItem[]; module: string | null }) {
+  const pathname = usePathname();
+  const isActive = (href: string) => {
+    const [path, qs] = href.split('?');
+    if (path === '/') return pathname === '/';
+    if (!pathname.startsWith(path)) return false;
+    return new URLSearchParams(qs ?? '').get('module') === module;
+  };
+  return (
+    <>
+      {nav.map((n) =>
+        n.href ? (
+          <Link key={n.label} href={n.href} aria-current={isActive(n.href) ? 'page' : undefined}
+            className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${isActive(n.href) ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>
+            {n.label}
+          </Link>
+        ) : (
+          <span key={n.label} className="flex items-center gap-1.5 px-3 py-3 text-slate/70" aria-disabled="true" title={`${n.label} is coming soon`}>
+            {n.label} <span className="soon">Soon</span>
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+function NavLinksLive({ nav }: { nav: NavItem[] }) {
+  return <NavLinks nav={nav} module={useSearchParams().get('module')} />;
 }
 
 function SearchBox({ className = '' }: { className?: string }) {
@@ -77,6 +115,7 @@ function SearchBox({ className = '' }: { className?: string }) {
 }
 
 export default function Header() {
+  const NAV = useNav();
   const { me } = useMe();
   const cart = useCart();
     const pathname = usePathname();
@@ -102,7 +141,6 @@ export default function Header() {
     { href: '/rider', label: me?.role === 'rider' ? 'Rider app' : 'Ride with Xaritoo', show: true },
     { href: '/admin', label: 'Admin', show: me?.role === 'admin' },
   ].filter((l) => l.show);
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href.split('?')[0]));
 
   return (
     <>
@@ -158,24 +196,12 @@ export default function Header() {
 
         <nav aria-label="Sections" className="hidden border-t border-line lg:block">
           <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-6 text-sm">
-            {NAV.map((n) =>
-              n.href ? (
-                <Link
-                  key={n.label}
-                  href={n.href}
-                  className={`border-b-2 px-3 py-2.5 text-[15px] font-medium ${isActive(n.href) && n.href !== '/shop?module=food' && n.href !== '/shop?module=grocery' ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}
-                >
-                  {n.label}
-                </Link>
-              ) : (
-                <span key={n.label} className="flex items-center gap-1.5 px-3 py-3 text-slate/70" aria-disabled="true" title={`${n.label} is coming soon`}>
-                  {n.label} <span className="soon">Soon</span>
-                </span>
-              ),
-            )}
+            <Suspense fallback={<NavLinks nav={NAV} module={null} />}>
+              <NavLinksLive nav={NAV} />
+            </Suspense>
             <div className="ml-auto flex items-center gap-1">
-              <Link href="/vendor" className="px-3 py-3 font-medium text-slate hover:text-ink">Sell on Xaritoo</Link>
-              <Link href="/rider" className="px-3 py-3 font-medium text-slate hover:text-ink">Become a rider</Link>
+              <Link href="/vendor" className="whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
+              <Link href="/rider" className="hidden whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
               {me?.role === 'admin' && <Link href="/admin" className="px-3 py-3 font-semibold text-brand-text">Admin</Link>}
               {me && <button className="px-3 py-3 font-medium text-slate hover:text-ink" onClick={() => setTokens(null)}>Log out</button>}
             </div>

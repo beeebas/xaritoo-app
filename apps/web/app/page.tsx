@@ -6,94 +6,141 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import ProductCard, { ProductCardSkeleton, ProductHit } from '@/components/ProductCard';
-import {
-  IconArrow, IconBag, IconBasket, IconBike, IconBowl, IconBox, IconBuilding, IconPill, IconShield,
-  IconStore, IconTag, IconTool, IconWallet,
-} from '@/components/icons';
+import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from '@/components/icons';
 import { api } from '@/lib/api';
+import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, deepen, inkOn, moduleHref, useHome } from '@/lib/content';
 import { useLocation } from '@/lib/hooks';
 import type { StoreCard as Store } from '@/lib/types';
 
-type Ico = (p: { className?: string }) => ReactNode;
+type Hits = { items: ProductHit[]; stores: { id: number; moduleId: number }[] };
 
-const CATEGORIES: { icon: Ico; label: string; href: string | null; tint: string }[] = [
-  { icon: IconBowl, label: 'Food', href: '/shop?module=food', tint: 'bg-[#FFE8D6] text-[#B54708]' },
-  { icon: IconBasket, label: 'Grocery', href: '/shop?module=grocery', tint: 'bg-[#DDF3E4] text-[#16704A]' },
-  { icon: IconBag, label: 'Shopping', href: '/shop?module=ecommerce', tint: 'bg-[#E3ECFB] text-[#1F4F9A]' },
-  { icon: IconBox, label: 'Parcel', href: '/parcel', tint: 'bg-[#F3E5F7] text-[#7A2E8E]' },
-  { icon: IconPill, label: 'Pharmacy', href: null, tint: 'bg-bg text-slate' },
-  { icon: IconTool, label: 'Services', href: null, tint: 'bg-bg text-slate' },
-  { icon: IconTag, label: 'Deals', href: null, tint: 'bg-bg text-slate' },
-  { icon: IconBuilding, label: 'Wholesale', href: null, tint: 'bg-bg text-slate' },
-];
-
-type Slide = { title: string; text: string; cta: string; href: string; bg: string; fg: string; btn: string; pick: (h: ProductHit[]) => ProductHit[] };
-const SLIDES: Slide[] = [
-  { title: 'Momo, khaja and dinner from restaurants near you', text: 'Hot food from local kitchens, brought by riders from your city.', cta: 'Order food', href: '/shop?module=food', bg: '#FA812F', fg: '#10284A', btn: 'btn-ink', pick: (h) => h.slice(0, 3) },
-  { title: 'Groceries and daily needs without the queue', text: 'Rice, dal, vegetables, snacks and more from your local mart.', cta: 'Shop groceries', href: '/shop?module=grocery', bg: '#16704A', fg: '#FFFFFF', btn: 'btn-primary', pick: (h) => h.slice(3, 6) },
-  { title: 'Send a parcel anywhere in town', text: 'Pickup from your door, a code at both ends and live tracking.', cta: 'Book a delivery', href: '/parcel', bg: '#10284A', fg: '#FFFFFF', btn: 'btn-primary', pick: (h) => h.slice(6, 9) },
-];
-
+/** One search request feeds every product row on the page. */
+let hitsPromise: Promise<Hits> | null = null;
 function useHits() {
   const loc = useLocation();
-  const [hits, setHits] = useState<ProductHit[] | null>(null);
+  const [hits, setHits] = useState<Hits | null>(null);
   useEffect(() => {
     if (!loc) return;
-    api<{ items: ProductHit[] }>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=`)
-      .then((r) => setHits(r.items.filter((i) => i.imageUrl)))
-      .catch(() => setHits([]));
+    hitsPromise ??= api<Hits>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=`).catch(() => {
+      hitsPromise = null;
+      return { items: [], stores: [] };
+    });
+    hitsPromise.then((r) => setHits({ ...r, items: r.items.filter((i) => i.imageUrl) }));
   }, [loc]);
   return hits;
 }
 
-function Banner({ hits }: { hits: ProductHit[] | null }) {
-  const [i, setI] = useState(0);
-  const paused = useRef(false);
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => { if (!paused.current) setI((x) => (x + 1) % SLIDES.length); }, 6000);
-    return () => clearInterval(t);
-  }, []);
-  const s = SLIDES[i];
-  const pics = hits ? s.pick(hits) : [];
+/** Shown until the owner adds hero banners in admin, so the page is never empty. */
+const STARTER: Promo[] = [
+  { id: -1, placement: 'hero', title: 'Momo, khaja and dinner from restaurants near you', subtitle: 'Hot food from local kitchens, brought by riders from your city.', ctaLabel: 'Order food', linkUrl: '/shop?module=food', imageUrl: null, bgColor: '#FA812F', textColor: '#10284A', sponsored: false, storeId: null },
+  { id: -2, placement: 'hero', title: 'Groceries and daily needs without the queue', subtitle: 'Rice, dal, vegetables, snacks and more from your local mart.', ctaLabel: 'Shop groceries', linkUrl: '/shop?module=grocery', imageUrl: null, bgColor: '#16704A', textColor: '#FFFFFF', sponsored: false, storeId: null },
+  { id: -3, placement: 'hero', title: 'Send a parcel anywhere in town', subtitle: 'Pickup from your door, a code at both ends and live tracking.', ctaLabel: 'Book a delivery', linkUrl: '/parcel', imageUrl: null, bgColor: '#10284A', textColor: '#FFFFFF', sponsored: false, storeId: null },
+];
+
+function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
+  const bg = p.bgColor ?? '#FA812F';
+  const fg = p.textColor ?? inkOn(bg);
+  const btn = fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink';
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl"
-      style={{ background: s.bg, color: s.fg }}
-      onMouseEnter={() => { paused.current = true; }}
-      onMouseLeave={() => { paused.current = false; }}
-      aria-roledescription="carousel"
-    >
-      <div className="grid min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10">
-        <div key={i} className="animate-[fade_.4s_ease]">
-          <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px]">{s.title}</h2>
-          <p className="mt-3 max-w-[40ch] text-[15px] opacity-85 sm:text-base">{s.text}</p>
-          <Link href={s.href} className={`${s.btn} mt-5 rounded-full px-6 py-3 text-[15px]`}>{s.cta}</Link>
+    <PromoLink p={p} className="relative grid min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10" style={{ background: bg, color: fg }}>
+      <div className="animate-[fade_.4s_ease]">
+        {p.sponsored && <div className="mb-2"><SponsoredTag light /></div>}
+        <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px]">{p.title}</h2>
+        {p.subtitle && <p className="mt-3 max-w-[40ch] text-[15px] opacity-85 sm:text-base">{p.subtitle}</p>}
+        {p.ctaLabel && p.linkUrl && <span className={`${btn} mt-5 rounded-full px-6 py-3 text-[15px]`}>{p.ctaLabel}</span>}
+      </div>
+      {p.imageUrl ? (
+        <div className="relative hidden h-[240px] sm:block">
+          <img src={p.imageUrl} alt="" className="absolute inset-0 h-full w-full rounded-2xl object-cover" />
         </div>
-        <div className="relative hidden h-[220px] sm:block">
-          {pics.map((p, k) => (
-            <img key={p.id} src={p.imageUrl!.replace('w=800', 'w=480')} alt="" loading="lazy"
+      ) : (
+        <div className="relative hidden h-[220px] sm:block" aria-hidden>
+          {pics.map((x, k) => (
+            <img key={x.id} src={x.imageUrl!.replace('w=800', 'w=480')} alt="" loading="lazy"
               className="absolute rounded-2xl object-cover shadow-[0_18px_40px_rgba(0,0,0,.25)]"
               style={[{ width: 200, height: 200, right: 150, top: 10, rotate: '-6deg' }, { width: 170, height: 170, right: 10, top: 0, rotate: '5deg' }, { width: 150, height: 150, right: 60, top: 120, rotate: '-2deg' }][k]} />
           ))}
         </div>
-      </div>
-      <div className="absolute bottom-4 left-6 flex gap-1.5 sm:left-10">
-        {SLIDES.map((x, k) => (
-          <button key={x.cta} aria-label={`Show slide ${k + 1}`} aria-current={k === i} onClick={() => setI(k)}
-            className={`h-1.5 rounded-full transition-all ${k === i ? 'w-6 bg-current' : 'w-1.5 bg-current opacity-40'}`} />
-        ))}
-      </div>
+      )}
+      {p.imageUrl && <img src={p.imageUrl} alt="" className="mb-4 h-40 w-full rounded-xl object-cover sm:hidden" />}
+    </PromoLink>
+  );
+}
+
+function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
+  const [i, setI] = useState(0);
+  const paused = useRef(false);
+  useEffect(() => {
+    if (slides.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => { if (!paused.current) setI((x) => (x + 1) % slides.length); }, 6000);
+    return () => clearInterval(t);
+  }, [slides.length]);
+  const k = i % slides.length;
+  const pool = hits?.items ?? [];
+  return (
+    <div className="relative overflow-hidden rounded-2xl" aria-roledescription="carousel"
+      onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}
+      onFocus={() => { paused.current = true; }} onBlur={() => { paused.current = false; }}>
+      <Slide key={slides[k].id} p={slides[k]} pics={pool.slice(k * 3, k * 3 + 3)} />
+      {slides.length > 1 && (
+        <div className="absolute bottom-4 left-6 flex gap-1.5 sm:left-10" style={{ color: slides[k].textColor ?? inkOn(slides[k].bgColor) }}>
+          {slides.map((x, n) => (
+            <button key={x.id} aria-label={`Show slide ${n + 1}`} aria-current={n === k} onClick={() => setI(n)}
+              className={`h-1.5 rounded-full transition-all ${n === k ? 'w-6 bg-current' : 'w-1.5 bg-current opacity-40'}`} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function Panel({ title, action, children, tone = 'white' }: { title: string; action?: ReactNode; children: ReactNode; tone?: 'white' | 'deal' }) {
+function SideTile({ p }: { p: Promo }) {
+  const bg = p.bgColor ?? '#FFFFFF';
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
+    <PromoLink p={p} className="relative flex flex-col justify-end overflow-hidden rounded-2xl bg-cover bg-center p-5 hover:ring-2 hover:ring-brand"
+      style={{ background: p.imageUrl ? `linear-gradient(to top, rgba(16,40,74,.75), rgba(16,40,74,0) 70%), url(${p.imageUrl}) center/cover` : bg, color: p.imageUrl ? '#fff' : p.textColor ?? inkOn(bg) }}>
+      {p.sponsored && <span className="absolute right-3 top-3"><SponsoredTag light={!!p.imageUrl} /></span>}
+      <div className="text-lg font-bold leading-tight">{p.title}</div>
+      {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
+    </PromoLink>
+  );
+}
+
+function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
+  const slides = data?.promotions.hero.length ? data.promotions.hero : STARTER;
+  const side = data?.promotions.side.slice(0, 2) ?? [];
+  return (
+    <section className="mx-auto max-w-[1280px] px-3 pt-3 lg:px-6 lg:pt-6">
+      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+        {data ? <Carousel slides={slides} hits={hits} /> : <div className="min-h-[230px] animate-pulse rounded-2xl bg-white sm:min-h-[300px]" />}
+        <div className="hidden grid-rows-2 gap-4 lg:grid">
+          {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : (
+            <>
+              <Link href="/vendor" className="flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
+                <IconStore className="h-8 w-8 text-brand-text" />
+                <div><div className="text-lg font-bold">Sell on {data?.business.name ?? 'Xaritoo'}</div><p className="mt-1 text-sm text-slate">Get orders from customers in your city.</p></div>
+              </Link>
+              <Link href="/rider" className="flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
+                <IconBike className="h-8 w-8 text-brand-text" />
+                <div><div className="text-lg font-bold">Ride and earn</div><p className="mt-1 text-sm text-slate">Choose your hours and deliver near home.</p></div>
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action?: ReactNode; children: ReactNode; tone?: 'white' | 'deal' }) {
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
       <div className={`overflow-hidden rounded-2xl ${tone === 'deal' ? 'bg-gradient-to-b from-[#FFF0E5] to-white' : 'bg-white'}`}>
-        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4 lg:px-6 lg:pt-5">
-          <h2 className="text-[19px] font-bold tracking-tight lg:text-[22px]">{title}</h2>
+        <div className="flex items-end justify-between gap-3 px-4 pb-1 pt-4 lg:px-6 lg:pt-5">
+          <div>
+            <h2 id={`sec-${s.id}`} className="text-[19px] font-bold tracking-tight lg:text-[22px]">{s.title}</h2>
+            {s.subtitle && <p className="text-sm text-slate">{s.subtitle}</p>}
+          </div>
           {action}
         </div>
         <div className="p-3 lg:p-5 lg:pt-3">{children}</div>
@@ -106,125 +153,201 @@ const More = ({ href, children }: { href: string; children: ReactNode }) => (
   <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-text">{children} <IconArrow className="h-4 w-4" /></Link>
 );
 
-function Stores() {
+function Modules({ s, data }: { s: HomeSection; data: HomeData | null }) {
+  const mods = data?.modules ?? [];
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-label={s.title}>
+      <ul className="grid grid-cols-4 gap-y-4 rounded-2xl bg-white px-2 py-5 sm:grid-cols-8">
+        {(data ? mods : Array.from({ length: 8 }, () => null)).map((m, k) => {
+          if (!m) return <li key={k} className="flex flex-col items-center gap-2"><span className="h-14 w-14 animate-pulse rounded-full bg-bg" /><span className="h-3 w-12 rounded bg-bg" /></li>;
+          const inner = (
+            <>
+              <span className="flex h-14 w-14 items-center justify-center rounded-full" style={{ background: m.active ? m.color ?? '#ECEFF3' : '#F1F3F6', color: m.active ? deepen(m.color) : '#56657C' }}>
+                <ModuleIcon icon={m.icon} className="h-7 w-7" />
+              </span>
+              <span className="text-center text-[13px] font-semibold leading-tight">{m.name}</span>
+              {!m.active && <span className="-mt-1 text-[10px] font-medium text-slate">Soon</span>}
+            </>
+          );
+          return (
+            <li key={m.slug}>
+              {m.active
+                ? <Link href={moduleHref(m)} className="flex flex-col items-center gap-2 transition-transform active:scale-95" title={m.tagline ?? undefined}>{inner}</Link>
+                : <div className="flex flex-col items-center gap-2 opacity-70" aria-disabled="true" title={`${m.name} is coming soon`}>{inner}</div>}
+            </li>
+          );
+        })}
+        <li>
+          <Link href="/deals" className="flex flex-col items-center gap-2 transition-transform active:scale-95">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#FDE2E4] text-[#B4232F]"><ModuleIcon icon="tag" className="h-7 w-7" /></span>
+            <span className="text-center text-[13px] font-semibold leading-tight">Deals</span>
+          </Link>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+const GRID = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4';
+
+function inModule(hits: Hits, data: HomeData | null, slug?: string) {
+  if (!slug) return hits.items;
+  const m = data?.modules.find((x) => x.slug === slug);
+  if (!m) return [];
+  const ids = new Set(hits.stores.filter((st) => st.moduleId === m.id).map((st) => st.id));
+  return hits.items.filter((i) => ids.has(i.storeId));
+}
+
+function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
+  const deals = hits ? inModule(hits, data, s.module).filter((h) => h.discountPrice !== null && h.discountPrice < h.price).slice(0, s.limit ?? 6) : null;
+  if (deals && deals.length < 2) return null;
+  return (
+    <Panel s={s} tone="deal" action={<More href="/deals">All deals</More>}>
+      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+    </Panel>
+  );
+}
+
+function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
+  const list = hits ? (() => {
+    const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
+    for (const h of inModule(hits, data, s.module)) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
+    return [...first, ...rest].slice(0, s.limit ?? 18);
+  })() : null;
+  if (list && !list.length) return null;
+  return (
+    <Panel s={s} action={s.module ? <More href={`/shop?module=${s.module}`}>See all</More> : undefined}>
+      <ul className={GRID}>{list ? list.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+    </Panel>
+  );
+}
+
+function Stores({ s }: { s: HomeSection }) {
   const loc = useLocation();
   const [stores, setStores] = useState<Store[] | null>(null);
   useEffect(() => {
     if (!loc) return;
-    api<Store[]>(`/stores?lat=${loc.lat}&lng=${loc.lng}`).then((r) => setStores(r.slice(0, 8))).catch(() => setStores([]));
-  }, [loc]);
+    const mod = s.module ? `&module=${encodeURIComponent(s.module)}` : '';
+    api<Store[]>(`/stores?lat=${loc.lat}&lng=${loc.lng}${mod}`).then((r) => setStores(r.slice(0, s.limit ?? 8))).catch(() => setStores([]));
+  }, [loc, s.module, s.limit]);
   if (stores && !stores.length) return null;
   return (
-    <Panel title="Popular stores" action={<More href="/shop">All stores</More>}>
+    <Panel s={s} action={<More href={s.module ? `/shop?module=${s.module}` : '/shop'}>All stores</More>}>
       <div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-        {(stores ?? Array.from({ length: 4 }, () => null)).map((s, k) => (
-          <div key={s?.id ?? k} className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto">{s ? <StoreCard s={s} /> : <StoreCardSkeleton />}</div>
+        {(stores ?? Array.from({ length: 4 }, () => null)).map((st, k) => (
+          <div key={st?.id ?? k} className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto">{st ? <StoreCard s={st} /> : <StoreCardSkeleton />}</div>
         ))}
       </div>
     </Panel>
   );
 }
 
-export default function Home() {
-  const hits = useHits();
-  const deals = hits ? hits.filter((h) => h.discountPrice !== null && h.discountPrice < h.price).slice(0, 6) : null;
-  const mix = hits ? (() => {
-    const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
-    for (const h of hits) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
-    return [...first, ...rest].slice(0, 18);
-  })() : null;
-  const grid = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4';
+function Strip({ data }: { data: HomeData | null }) {
+  const list = data?.promotions.strip ?? [];
+  if (!list.length) return null;
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-label="Promotions">
+      <div className={`grid gap-4 ${list.length > 1 ? 'md:grid-cols-2' : ''}`}>
+        {list.slice(0, 4).map((p) => {
+          const bg = p.bgColor ?? '#10284A';
+          const fg = p.textColor ?? inkOn(bg);
+          return (
+            <PromoLink key={p.id} p={p} className="relative flex min-h-[120px] items-center gap-5 overflow-hidden rounded-2xl p-5 lg:p-7" style={{ background: bg, color: fg }}>
+              <div className="relative z-10 flex-1">
+                {p.sponsored && <div className="mb-1.5"><SponsoredTag light /></div>}
+                <div className="text-xl font-bold leading-tight lg:text-2xl">{p.title}</div>
+                {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
+                {p.ctaLabel && p.linkUrl && <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold underline underline-offset-4">{p.ctaLabel}</span>}
+              </div>
+              {p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy" className="h-24 w-24 shrink-0 rounded-xl object-cover sm:h-28 sm:w-36" />}
+            </PromoLink>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
+function Tiles({ data }: { data: HomeData | null }) {
+  const parcel = data?.modules.find((m) => m.kind === 'parcel' && m.active);
+  const name = data?.business.name ?? 'Xaritoo';
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
+      <div className="grid gap-4 md:grid-cols-2">
+        {parcel && (
+          <Link href="/parcel" className="flex items-center gap-4 rounded-2xl bg-ink p-5 text-white lg:p-7">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-ink"><IconBox className="h-7 w-7" /></span>
+            <span className="flex-1">
+              <span className="block text-lg font-bold">Send a parcel</span>
+              <span className="block text-sm text-white/75">See the price first, then track the rider live.</span>
+            </span>
+            <IconArrow className="h-5 w-5 shrink-0" />
+          </Link>
+        )}
+        <Link href="/vendor" className="flex items-center gap-4 rounded-2xl bg-brand p-5 text-ink lg:p-7">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white"><IconStore className="h-7 w-7" /></span>
+          <span className="flex-1">
+            <span className="block text-lg font-bold">Sell on {name}</span>
+            <span className="block text-sm text-ink/80">Restaurants, marts and shops welcome. No setup fee.</span>
+          </span>
+          <IconArrow className="h-5 w-5 shrink-0" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function Trust() {
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
+      <ul className="grid gap-3 rounded-2xl bg-white p-5 sm:grid-cols-3 lg:p-7">
+        {[
+          { icon: IconWallet, t: 'eSewa, Khalti or cash', d: 'Pay the way you already do.' },
+          { icon: IconShield, t: '4-digit delivery code', d: 'Your order is handed only to you.' },
+          { icon: IconBike, t: 'Riders from your city', d: 'Track them live to your door.' },
+        ].map((x) => (
+          <li key={x.t} className="flex items-start gap-3">
+            <x.icon className="mt-0.5 h-6 w-6 shrink-0 text-brand-text" />
+            <span><span className="block text-sm font-semibold">{x.t}</span><span className="block text-sm text-slate">{x.d}</span></span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Used if the content API cannot be reached, so the page still works. */
+const FALLBACK: HomeSection[] = [
+  { id: 'hero', kind: 'hero', title: 'Featured', active: true },
+  { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
+  { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
+  { id: 'stores', kind: 'stores', title: 'Popular stores', active: true, limit: 8 },
+  { id: 'products', kind: 'products', title: 'Just for you', active: true, limit: 18 },
+  { id: 'tiles', kind: 'tiles', title: 'Parcel and selling', active: true },
+];
+
+export default function Home() {
+  const { data, error } = useHome();
+  const hits = useHits();
+  const sections = data?.sections ?? (error ? FALLBACK : FALLBACK.slice(0, 2));
   return (
     <>
       <Header />
       <main className="pb-10">
-        <section className="mx-auto max-w-[1280px] px-3 pt-3 lg:px-6 lg:pt-6">
-          <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-            <Banner hits={hits} />
-            <div className="hidden grid-rows-2 gap-4 lg:grid">
-              <Link href="/vendor" className="group flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
-                <IconStore className="h-8 w-8 text-brand-text" />
-                <div>
-                  <div className="text-lg font-bold">Sell on Xaritoo</div>
-                  <p className="mt-1 text-sm text-slate">Get orders from customers in your city.</p>
-                </div>
-              </Link>
-              <Link href="/rider" className="group flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
-                <IconBike className="h-8 w-8 text-brand-text" />
-                <div>
-                  <div className="text-lg font-bold">Ride and earn</div>
-                  <p className="mt-1 text-sm text-slate">Choose your hours and deliver near home.</p>
-                </div>
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-label="Categories">
-          <ul className="grid grid-cols-4 gap-y-4 rounded-2xl bg-white px-2 py-5 sm:grid-cols-8">
-            {CATEGORIES.map((c) => {
-              const inner = (
-                <>
-                  <span className={`flex h-14 w-14 items-center justify-center rounded-full ${c.tint}`}><c.icon className="h-7 w-7" /></span>
-                  <span className="text-center text-[13px] font-semibold leading-tight">{c.label}</span>
-                  {!c.href && <span className="-mt-1 text-[10px] font-medium text-slate">Soon</span>}
-                </>
-              );
-              return (
-                <li key={c.label}>
-                  {c.href
-                    ? <Link href={c.href} className="flex flex-col items-center gap-2 transition-transform active:scale-95">{inner}</Link>
-                    : <div className="flex flex-col items-center gap-2 opacity-70" aria-disabled="true">{inner}</div>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
-        {(!deals || deals.length >= 3) && (
-          <Panel title="Today's offers" tone="deal" action={<More href="/shop">Shop more</More>}>
-            <ul className={grid}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
-          </Panel>
-        )}
-
-        <Stores />
-
-        <Panel title="Just for you">
-          {mix && !mix.length
-            ? <p className="px-1 py-6 text-slate">Items will show here as stores add their menus and products. <Link href="/shop" className="link">Browse stores</Link></p>
-            : <ul className={grid}>{mix ? mix.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>}
-        </Panel>
-
-        <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Link href="/parcel" className="flex items-center gap-4 rounded-2xl bg-ink p-5 text-white lg:p-7">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-ink"><IconBox className="h-7 w-7" /></span>
-              <span className="flex-1">
-                <span className="block text-lg font-bold">Send a parcel</span>
-                <span className="block text-sm text-white/75">See the price first, then track the rider live.</span>
-              </span>
-              <IconArrow className="h-5 w-5 shrink-0" />
-            </Link>
-            <Link href="/vendor" className="flex items-center gap-4 rounded-2xl bg-brand p-5 text-ink lg:hidden">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white"><IconStore className="h-7 w-7" /></span>
-              <span className="flex-1">
-                <span className="block text-lg font-bold">Sell on Xaritoo</span>
-                <span className="block text-sm text-ink/80">Restaurants, marts and shops welcome.</span>
-              </span>
-              <IconArrow className="h-5 w-5 shrink-0" />
-            </Link>
-            <div className="hidden items-center gap-6 rounded-2xl bg-white p-7 lg:flex">
-              {[
-                { icon: IconWallet, t: 'eSewa, Khalti or cash' },
-                { icon: IconShield, t: '4-digit delivery code' },
-                { icon: IconBike, t: 'Riders from your city' },
-              ].map((x) => (
-                <div key={x.t} className="flex flex-1 items-center gap-2.5 text-sm font-semibold"><x.icon className="h-6 w-6 shrink-0 text-brand-text" />{x.t}</div>
-              ))}
-            </div>
-          </div>
-        </section>
+        <h1 className="sr-only">{data?.business.name ?? 'Xaritoo'}: food, groceries, shopping and parcel delivery in Nepal</h1>
+        {sections.map((s) => {
+          switch (s.kind) {
+            case 'hero': return <Hero key={s.id} data={data} hits={hits} />;
+            case 'modules': return <Modules key={s.id} s={s} data={data} />;
+            case 'offers': return <Offers key={s.id} s={s} hits={hits} data={data} />;
+            case 'stores': return <Stores key={s.id} s={s} />;
+            case 'products': return <Products key={s.id} s={s} hits={hits} data={data} />;
+            case 'strip': return <Strip key={s.id} data={data} />;
+            case 'tiles': return <Tiles key={s.id} data={data} />;
+            case 'trust': return <Trust key={s.id} />;
+            default: return null;
+          }
+        })}
       </main>
       <Footer />
     </>

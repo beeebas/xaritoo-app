@@ -4,20 +4,11 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Logo } from './icons';
+import { moduleHref, useHome } from '@/lib/content';
 
 type Biz = { name: string; supportPhone: string; supportEmail: string; address: string };
 
 const COLS: { title: string; links: { label: string; href: string | null }[] }[] = [
-  {
-    title: 'Shop',
-    links: [
-      { label: 'Food', href: '/shop?module=food' },
-      { label: 'Grocery and mart', href: '/shop?module=grocery' },
-      { label: 'Shopping', href: '/shop?module=ecommerce' },
-      { label: 'Send a parcel', href: '/parcel' },
-      { label: 'Deals', href: null },
-    ],
-  },
   {
     title: 'Your account',
     links: [
@@ -42,8 +33,7 @@ const COLS: { title: string; links: { label: string; href: string | null }[] }[]
     links: [
       { label: 'Sell on Xaritoo', href: '/vendor' },
       { label: 'Become a rider', href: '/rider' },
-      { label: 'Offer your services', href: null },
-      { label: 'Xaritoo Business', href: null },
+      { label: 'Advertise with us', href: '/contact' },
     ],
   },
 ];
@@ -54,6 +44,15 @@ export default function Footer() {
     api<{ business: Biz }>('/settings/public').then((s) => setBiz(s.business)).catch(() => undefined);
   }, []);
   const name = biz?.name ?? 'Xaritoo';
+  const { data } = useHome();
+  const shop = {
+    title: 'Shop',
+    links: [
+      ...(data?.modules ?? []).map((m) => ({ label: m.kind === 'parcel' ? 'Send a parcel' : m.name, href: m.active ? moduleHref(m) : null })),
+      { label: 'Deals', href: '/deals' },
+    ],
+  };
+  const cols = [shop, ...COLS];
   return (
     <footer className="mt-6 border-t border-line bg-white">
       <div className="mx-auto grid max-w-[1280px] grid-cols-2 gap-8 px-4 py-10 text-sm lg:grid-cols-6 lg:px-6 lg:py-14">
@@ -74,7 +73,7 @@ export default function Footer() {
             {biz?.supportEmail && <p><a className="link" href={`mailto:${biz.supportEmail}`}>{biz.supportEmail}</a></p>}
           </div>
         </div>
-        {COLS.map((c) => (
+        {cols.map((c) => (
           <div key={c.title}>
             <h2 className="text-[15px] font-bold">{c.title}</h2>
             <ul className="mt-4 space-y-3">
