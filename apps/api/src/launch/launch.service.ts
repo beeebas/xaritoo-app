@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
 import { pointInPolygon } from '../common/geo';
 import { DB, Database } from '../db/db.module';
 import { categories, items, modules, settings, stores, users, zones } from '../db/schema';
@@ -11,9 +11,8 @@ const RETIRED_KEY = 'sample_catalog.retired';
 const rs = (rupees: number) => Math.round(rupees * 100);
 
 /**
- * Puts the real launch stores live. Stores are attached only to an account that already exists
- * with the owner's email, so nobody can claim them by signing up first; until that account
- * exists it tries again every ten minutes.
+ * Puts the real launch stores live. They belong to the owner's account; if it does not exist
+ * yet, the platform admin holds them and they move to the owner once the account is made.
  */
 @Injectable()
 export class LaunchService implements OnModuleDestroy {
@@ -34,21 +33,43 @@ export class LaunchService implements OnModuleDestroy {
     return r;
   }
 
+  /** Adds the stores now, then hands them to the owner's account as soon as it exists. */
   async startOrWait() {
     const r = await this.ensure();
-    if (r.status === 'waiting' && !this.timer) {
-      this.timer = setInterval(() => { this.ensure().then((x) => { if (x.status !== 'waiting' && this.timer) { clearInterval(this.timer); this.timer = undefined; } }).catch(() => undefined); }, 10 * 60_000);
+    if ((await this.handOver()) === 'waiting' && !this.timer) {
+      this.timer = setInterval(() => { this.handOver().then((x) => { if (x !== 'waiting' && this.timer) { clearInterval(this.timer); this.timer = undefined; } }).catch(() => undefined); }, 5 * 60_000);
       this.timer.unref?.();
     }
     return r;
   }
 
+  private slugs() { return LAUNCH_STORES.map((d) => `${d.key}-%`); }
+
+  /** Moves the launch stores from the admin to the owner's account once it exists. */
+  async handOver(): Promise<'done' | 'waiting' | 'moved'> {
+    const [owner] = await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`);
+    if (!owner) return 'waiting';
+    const moved = await this.db.update(stores).set({ ownerId: owner.id })
+      .where(and(
+        ne(stores.ownerId, owner.id), eq(stores.isDemo, false),
+        or(...this.slugs().map((p) => like(stores.slug, p)))!,
+        inArray(stores.ownerId, this.db.select({ id: users.id }).from(users).where(eq(users.role, 'admin'))),
+      ))
+      .returning({ id: stores.id });
+    if (owner.role === 'customer') await this.db.update(users).set({ role: 'vendor' }).where(eq(users.id, owner.id));
+    if (moved.length) this.log.log(`Launch stores handed to ${LAUNCH_OWNER_EMAIL}: ${moved.length}`);
+    return moved.length ? 'moved' : 'done';
+  }
+
   async ensure(): Promise<{ status: 'done' | 'created' | 'waiting'; stores?: number }> {
     const [done] = await this.db.select().from(settings).where(eq(settings.key, DONE_KEY));
     if (done) return { status: 'done' };
-    const [owner] = await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`);
+    // The owner's account if it exists; until then the platform admin holds the stores.
+    const [owner] = (await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`)).length
+      ? await this.db.select().from(users).where(sql`lower(${users.email}) = ${LAUNCH_OWNER_EMAIL}`)
+      : await this.db.select().from(users).where(eq(users.role, 'admin')).orderBy(users.id).limit(1);
     if (!owner) {
-      this.log.warn(`Waiting for an account with ${LAUNCH_OWNER_EMAIL} to exist before adding the launch stores`);
+      this.log.warn('No owner or admin account yet; launch stores wait');
       return { status: 'waiting' };
     }
     const made = await this.db.transaction(async (tx) => {

@@ -707,12 +707,16 @@ describe('Phase 1 flows', () => {
 
   it('launch stores wait for the owner account, then go live once, and sample stores retire', async () => {
     const launch = app.get(LaunchService);
-    expect((await launch.ensure()).status).toBe('waiting');
-    await http.post('/v1/auth/register').send({ name: 'Tophimal Nepal', email: 'TophimalNP@gmail.com', password: 'goodpass1' }).expect(201);
-    const made = await launch.ensure();
+    const made = await launch.ensure(); // no owner account yet: the admin holds them
     const zones = Number((await pool.query('SELECT count(*) n FROM zones WHERE active')).rows[0].n);
     expect(made).toEqual({ status: 'created', stores: zones * 2 });
     expect((await launch.ensure()).status).toBe('done');
+    expect(await launch.handOver()).toBe('waiting');
+    const adminHeld = Number((await pool.query("SELECT count(*) n FROM stores s JOIN users u ON u.id = s.owner_id WHERE u.role = 'admin' AND (s.slug LIKE 'tophimal-%' OR s.slug LIKE 'homeservices-%')")).rows[0].n);
+    expect(adminHeld).toBe(zones * 2);
+    await http.post('/v1/auth/register').send({ name: 'Tophimal Nepal', email: 'TophimalNP@gmail.com', password: 'goodpass1' }).expect(201);
+    expect(await launch.handOver()).toBe('moved');
+    expect(await launch.handOver()).toBe('done');
     const owner = (await pool.query("SELECT role FROM users WHERE email = 'tophimalnp@gmail.com'")).rows[0];
     expect(owner.role).toBe('vendor');
     const found = await http.get('/v1/search').query({ ...KTM, q: 'Fairy Skin' }).expect(200);

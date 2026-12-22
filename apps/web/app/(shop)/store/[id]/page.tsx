@@ -9,7 +9,7 @@ import { ErrorNote } from '@/components/ui';
 import { addToCart, setQty, useBags } from '@/lib/cart';
 import { itemPath } from '@/lib/slug';
 import { useApi } from '@/lib/hooks';
-import { money } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 import type { Item } from '@/lib/types';
 
 type StoreDetail = {
@@ -139,7 +139,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
-          <b className="text-[16px] text-brand-text">{money(fromPrice)}</b>
+          <b className="text-[16px] text-brand-text">{fromPrice === 0 ? 'Price after visit' : money(fromPrice)}</b>
           {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
         </div>
         {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
@@ -149,7 +149,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <div className="relative">
           <div className="aspect-square overflow-hidden rounded-[10px] bg-bg">
             {item.imageUrl
-              ? <img src={item.imageUrl.replace('w=800', 'w=320')} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
+              ? <img src={thumb(item.imageUrl, 320)} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
               : <Cover name={item.name} />}
           </div>
           <button

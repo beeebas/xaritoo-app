@@ -58,3 +58,9 @@ export function ago(iso: string, now = Date.now()) {
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${min % 60} min`;
 }
+
+/** A smaller copy of a product photo where the host supports it (Unsplash's w= size); other URLs pass through. Empty for no photo. */
+export function thumb(url: string | null | undefined, width: number) {
+  if (!url) return '';
+  return url.includes('w=800') ? url.replace('w=800', `w=${width}`) : url;
+}

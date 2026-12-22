@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { money } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 import { IconStore } from './icons';
 import { itemPath } from '@/lib/slug';
 import { HeartButton } from '@/lib/favorites';
@@ -76,7 +76,7 @@ export default function ProductCard({ p, deal = false }: { p: ProductHit; deal?:
       <Link href={itemPath(p)} className="flex flex-1 flex-col focus-visible:outline-2 focus-visible:outline-brand">
         <div className="relative aspect-square overflow-hidden bg-bg">
           {p.imageUrl
-            ? <img src={p.imageUrl.replace('w=800', 'w=480')} alt={p.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" loading="lazy" />
+            ? <img src={thumb(p.imageUrl, 480)} alt={p.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" loading="lazy" />
             : <Cover name={p.name} />}
           {off > 0 && <span className="absolute left-2 top-2 rounded-md bg-crimson px-1.5 py-0.5 text-[12px] font-bold leading-tight text-white">-{off}%</span>}
           {p.storeOpen === false && <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1 text-center text-[11px] font-semibold text-white">Store closed now</span>}
@@ -85,7 +85,7 @@ export default function ProductCard({ p, deal = false }: { p: ProductHit; deal?:
           <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] font-medium leading-[1.3] text-ink">{p.name}</h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             {hasOptions && <span className="text-[12px] text-slate">From</span>}
-            <span className="text-[18px] font-bold leading-tight tracking-tight text-brand-text">{money(from)}</span>
+            <span className="text-[18px] font-bold leading-tight tracking-tight text-brand-text">{from === 0 ? 'Price after visit' : money(from)}</span>
             {saving > 0 && <s className="text-[12px] text-slate">{money(p.price)}</s>}
           </div>
           <div className="min-h-[18px] text-[12px] leading-[18px]">

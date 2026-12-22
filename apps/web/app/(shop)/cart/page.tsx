@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { IconArrow, IconCart, IconClose, IconStore } from '@/components/icons';
 import Cover from '@/components/Cover';
 import { bagCount, bagSubtotal, setQty, useBags } from '@/lib/cart';
-import { money } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 
 /** The cart, grouped by store. Check out one store, or all of them together. */
 export default function CartPage() {
@@ -39,7 +39,7 @@ export default function CartPage() {
               {b.lines.map((l) => (
                 <li key={l.key} className="flex gap-3 px-4 py-4 sm:gap-4 sm:px-5">
                   <Link href={`/item/${l.itemId}`} className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl bg-bg sm:h-20 sm:w-20">
-                    {l.imageUrl ? <img src={l.imageUrl.replace('w=800', 'w=200')} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Cover name={l.name.replace(/ \(.*\)$/, '')} size="sm" />}
+                    {l.imageUrl ? <img src={thumb(l.imageUrl, 200)} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Cover name={l.name.replace(/ \(.*\)$/, '')} size="sm" />}
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start gap-2">

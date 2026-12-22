@@ -9,7 +9,7 @@ import Cover from '@/components/Cover';
 import { IconBag, IconBox } from '@/components/icons';
 import { useApi, useMe } from '@/lib/hooks';
 import OrderAgain from '@/components/OrderAgain';
-import { dateTime, money } from '@/lib/format';
+import { dateTime, money, thumb } from '@/lib/format';
 
 type Order = {
   id: number; code: string; type: string; status: string; total: number; createdAt: string; dropLine: string;
@@ -28,7 +28,7 @@ function Row({ o }: { o: Order }) {
     <li className={`overflow-hidden rounded-2xl border bg-white ${live ? 'border-brand/40 shadow-[0_6px_20px_rgba(250,129,47,.12)]' : 'border-line'}`}>
       <Link href={`/orders/${o.id}`} className="flex gap-4 p-4 hover:bg-[#fafbfc] sm:p-5">
         <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-bg">
-          {pics[0] ? <img src={pics[0].replace('w=800', 'w=160')} alt="" className="h-full w-full object-cover" loading="lazy" />
+          {pics[0] ? <img src={thumb(pics[0], 160)} alt="" className="h-full w-full object-cover" loading="lazy" />
             : o.type === 'parcel' ? <span className="flex h-full items-center justify-center text-brand-text"><Icon className="h-7 w-7" /></span>
             : <Cover name={title} size="sm" />}
           {pics.length > 1 && <span className="absolute bottom-1 right-1 rounded-md bg-ink/80 px-1.5 text-[11px] font-bold text-white">+{(o.itemCount ?? pics.length) - 1}</span>}

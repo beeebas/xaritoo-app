@@ -7,7 +7,7 @@ import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
 import { bagCount, useBags } from '@/lib/cart';
 import { useLocation, useMe } from '@/lib/hooks';
-import { money } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 import { itemPath } from '@/lib/slug';
 import { IconCart, IconClock, IconClose, IconMenu, IconSearch, IconStore, IconUser, Logo } from './icons';
 import BottomNav from './BottomNav';
@@ -150,7 +150,7 @@ function SearchBox({ className = '' }: { className?: string }) {
           <span className="min-w-0"><span className="block truncate font-medium">{st.name}</span><span className="block truncate text-xs text-slate">Store, {st.address}</span></span></>
       ) })),
       ...(hits?.items ?? []).map((it) => ({ key: `i${it.id}`, href: itemPath(it), term: q.trim(), node: (
-        <><span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-bg">{it.imageUrl && <img src={it.imageUrl.replace('w=800', 'w=120')} alt="" className="h-full w-full object-cover" />}</span>
+        <><span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-bg">{it.imageUrl && <img src={thumb(it.imageUrl, 120)} alt="" className="h-full w-full object-cover" />}</span>
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{it.name}</span><span className="block truncate text-xs text-slate">{it.storeName}</span></span>
           <span className="shrink-0 text-sm font-semibold text-brand-text">{money(it.discountPrice ?? it.price)}</span></>
       ) })),

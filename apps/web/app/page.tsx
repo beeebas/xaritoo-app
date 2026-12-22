@@ -9,7 +9,7 @@ import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd } from '@/compon
 import Cover from '@/components/Cover';
 import { Ridge } from '@/components/Ridge';
 import { itemPath } from '@/lib/slug';
-import { money } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from '@/components/icons';
 import { api } from '@/lib/api';
 import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, deepen, inkOn, moduleHref, useHome } from '@/lib/content';
@@ -30,7 +30,8 @@ function useHits() {
       hitsPromise = null;
       return { items: [], stores: [] };
     });
-    hitsPromise.then((r) => setHits({ ...r, items: r.items.filter((i) => i.imageUrl) }));
+    // Items with a photo first; the rest still show, with their initials cover.
+    hitsPromise.then((r) => setHits({ ...r, items: [...r.items.filter((i) => i.imageUrl), ...r.items.filter((i) => !i.imageUrl)] }));
   }, [loc]);
   return hits;
 }
@@ -61,7 +62,7 @@ function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
       ) : (
         <div className="relative hidden h-[220px] origin-right sm:block xl:scale-[.7]" aria-hidden>
           {pics.map((x, k) => (
-            <img key={x.id} src={x.imageUrl!.replace('w=800', 'w=480')} alt="" loading="lazy"
+            <img key={x.id} src={thumb(x.imageUrl, 480)} alt="" loading="lazy"
               className="absolute rounded-2xl object-cover shadow-[0_18px_40px_rgba(0,0,0,.25)]"
               style={[{ width: 200, height: 200, right: 150, top: 10, rotate: '-6deg' }, { width: 170, height: 170, right: 10, top: 0, rotate: '5deg' }, { width: 150, height: 150, right: 60, top: 120, rotate: '-2deg' }][k]} />
           ))}
@@ -81,7 +82,7 @@ function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
     return () => clearInterval(t);
   }, [slides.length]);
   const k = i % slides.length;
-  const pool = hits?.items ?? [];
+  const pool = (hits?.items ?? []).filter((i) => i.imageUrl);
   return (
     <div className="relative h-full overflow-hidden rounded-2xl" aria-roledescription="carousel"
       onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}
@@ -294,7 +295,7 @@ function Flash({ s }: { s: HomeSection }) {
   const [deals, setDeals] = useState<Deal[] | null>(null);
   useEffect(() => {
     if (!loc) return;
-    api<{ items: Deal[] }>(`/deals?lat=${loc.lat}&lng=${loc.lng}`).then((r) => setDeals(r.items.filter((d) => d.imageUrl).slice(0, s.limit ?? 12))).catch(() => setDeals([]));
+    api<{ items: Deal[] }>(`/deals?lat=${loc.lat}&lng=${loc.lng}`).then((r) => setDeals([...r.items.filter((d) => d.imageUrl), ...r.items.filter((d) => !d.imageUrl)].slice(0, s.limit ?? 12))).catch(() => setDeals([]));
   }, [loc, s.limit]);
   if (left === 0 || (deals && deals.length < 3)) return null;
   const hms = left === null ? ['--', '--', '--'] : [Math.floor(left / 3600), Math.floor((left % 3600) / 60), left % 60].map((n) => String(n).padStart(2, '0'));
@@ -444,13 +445,13 @@ function Trust() {
 /** Picture tiles for the item categories stores use, biggest first. Each opens a search. */
 function Categories({ s, hits }: { s: HomeSection; hits: Hits | null }) {
   const groups = hits ? (() => {
-    const by = new Map<string, { name: string; count: number; image: string }>();
+    const by = new Map<string, { name: string; count: number; image: string | null }>();
     for (const i of hits.items) {
       const name = i.categoryName?.trim();
-      if (!name || !i.imageUrl || /^(other|others|misc|general)$/i.test(name)) continue;
+      if (!name || /^(other|others|misc|general)$/i.test(name)) continue;
       const k = name.toLowerCase();
       const g = by.get(k);
-      if (g) g.count++; else by.set(k, { name, count: 1, image: i.imageUrl });
+      if (g) { g.count++; g.image ??= i.imageUrl; } else by.set(k, { name, count: 1, image: i.imageUrl });
     }
     return [...by.values()].sort((a, b) => b.count - a.count).slice(0, s.limit ?? 16);
   })() : null;
@@ -463,7 +464,7 @@ function Categories({ s, hits }: { s: HomeSection; hits: Hits | null }) {
             {g ? (
               <Link href={`/search?q=${encodeURIComponent(g.name)}`} className="group block text-center">
                 <span className="block aspect-square overflow-hidden rounded-2xl border border-line bg-bg">
-                  <img src={g.image.replace('w=800', 'w=240')} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.06]" />
+                  {g.image ? <img src={thumb(g.image, 240)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.06]" /> : <Cover name={g.name} />}
                 </span>
                 <span className="mt-1.5 block truncate text-[12px] font-semibold leading-tight group-hover:text-brand-text lg:text-[13px]">{g.name}</span>
               </Link>
@@ -479,7 +480,7 @@ function RankRow({ p, note }: { p: ProductHit; note: ReactNode }) {
   return (
     <li className="flex items-center gap-3 rounded-xl bg-white p-2.5">
       <Link href={itemPath(p)} className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-bg">
-        {p.imageUrl ? <img src={p.imageUrl.replace('w=800', 'w=160')} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Cover name={p.name} size="sm" />}
+        {p.imageUrl ? <img src={thumb(p.imageUrl, 160)} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Cover name={p.name} size="sm" />}
       </Link>
       <div className="min-w-0 flex-1">
         <Link href={itemPath(p)} className="line-clamp-1 text-[14px] font-medium hover:underline">{p.name}</Link>

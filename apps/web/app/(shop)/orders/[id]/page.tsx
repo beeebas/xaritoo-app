@@ -7,7 +7,7 @@ import { io } from 'socket.io-client';
 import { ErrorNote, Spinner, Status, useAction, LoginRequired } from '@/components/ui';
 import { api, apiBase, getTokens } from '@/lib/api';
 import { useApi, useMe } from '@/lib/hooks';
-import { dateTime, money, paymentLine, STATUS_LABEL } from '@/lib/format';
+import { dateTime, money, paymentLine, STATUS_LABEL, thumb } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
 import OrderAgain from '@/components/OrderAgain';
 import Cover from '@/components/Cover';
@@ -176,7 +176,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             <ul className="space-y-2.5 border-b border-line pb-3">
               {data.items.map((i) => (
                 <li key={i.id} className="flex items-center gap-3">
-                  <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-bg">{i.imageUrl ? <img src={i.imageUrl.replace('w=800', 'w=120')} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Cover name={i.name} size="sm" />}</span>
+                  <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-bg">{i.imageUrl ? <img src={thumb(i.imageUrl, 120)} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Cover name={i.name} size="sm" />}</span>
                   <span className="min-w-0 flex-1"><span className="line-clamp-1 font-medium">{i.name}{i.variation ? ` (${i.variation})` : ''}</span><span className="text-xs text-slate">Qty {i.quantity}</span></span>
                   <span className="tabular-nums">{money(i.lineTotal)}</span>
                 </li>
