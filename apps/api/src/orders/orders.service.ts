@@ -74,12 +74,36 @@ export class OrdersService {
       return { item, variation, addons, unitPrice: unit, quantity: line.quantity, lineTotal: unit * line.quantity };
     });
 
+    // Wholesale: each item has its own minimum, counted across its options.
+    const qtyByItem = new Map<number, number>();
+    for (const l of lines) qtyByItem.set(l.item.id, (qtyByItem.get(l.item.id) ?? 0) + l.quantity);
+    for (const [id, qty] of qtyByItem) {
+      const it = byId.get(id)!;
+      const min = it.details?.minQty ?? 1;
+      if (qty < min) throw new BadRequestException(`${it.name} is sold in a minimum of ${min}`);
+    }
+    // Pharmacy: prescription-only items need a prescription photo.
+    const rxItems = [...new Set(lines.filter((l) => l.item.details?.rx).map((l) => l.item.name))];
+
+    const [mod] = await tx.select().from(modules).where(eq(modules.id, store.moduleId));
+    // Services: a visit time between one hour and 30 days ahead, 7 am to 8 pm Nepal time.
+    let scheduledFor: Date | null = null;
+    if (mod?.kind === 'booking' && input.scheduledFor) {
+      const t = input.scheduledFor.getTime();
+      if (t < Date.now() + 60 * 60_000) throw new BadRequestException('Choose a time at least one hour from now');
+      if (t > Date.now() + 30 * 86_400_000) throw new BadRequestException('Bookings open up to 30 days ahead');
+      const npt = new Date(t + 345 * 60_000);
+      const minutes = npt.getUTCHours() * 60 + npt.getUTCMinutes();
+      if (minutes < 7 * 60 || minutes > 20 * 60) throw new BadRequestException('Visits can be booked between 7 am and 8 pm');
+      scheduledFor = input.scheduledFor;
+    }
+
     const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
     if (store.minOrder && subtotal < store.minOrder) {
       throw new BadRequestException(`Minimum order is NPR ${store.minOrder / 100}`);
     }
     const km = roadKm(store.lat, store.lng, input.drop.lat, input.drop.lng);
-    const deliveryFee = store.selfDelivery ? 0 : this.zones.deliveryFee(zone, km);
+    const deliveryFee = store.selfDelivery || mod?.kind === 'booking' ? 0 : this.zones.deliveryFee(zone, km);
     const packagingFee = store.packagingFee;
     const tip = input.tip ?? 0;
     const discount = input.couponCode
@@ -92,7 +116,8 @@ export class OrdersService {
     const vat = await this.includedVat(tx, zone, subtotal);
 
     return {
-      store, zone, lines, km,
+      store, zone, lines, km, scheduledFor, rxItems, isBooking: mod?.kind === 'booking',
+      prescriptionUrl: rxItems.length ? input.prescriptionUrl ?? null : null,
       summary: {
         subtotal, packagingFee, deliveryFee, tip, discount, vat, total,
         commission: bp(subtotal, commissionBp),
@@ -169,6 +194,11 @@ export class OrdersService {
     return this.db.transaction(async (tx) => {
       await this.checkMethod(input.paymentMethod);
       const q = await this.quoteGoods(userId, input, tx);
+      // The quote only reports these; placing the order needs them.
+      if (q.isBooking && !q.scheduledFor) throw new BadRequestException('Choose a date and time for the visit');
+      if (q.rxItems.length && !q.prescriptionUrl) {
+        throw new BadRequestException(`Upload a photo of your prescription for ${q.rxItems.join(', ')}`);
+      }
       if (q.store.isDemo) {
         throw new BadRequestException('This is a sample store for previewing Xaritoo, so it cannot take orders yet.');
       }
@@ -186,6 +216,7 @@ export class OrdersService {
         type: 'goods', customerId: userId, storeId: q.store.id, moduleId: q.store.moduleId, zoneId: q.zone.id,
         paymentMethod: input.paymentMethod, summary: q.summary, couponCode: input.couponCode?.toUpperCase() ?? null,
         drop: input.drop, pickup: { lat: q.store.lat, lng: q.store.lng }, note: input.note ?? null, parcel: null,
+        scheduledFor: q.scheduledFor, prescriptionUrl: q.prescriptionUrl,
       });
       await tx.insert(orderItems).values(
         q.lines.map((l) => ({
@@ -239,6 +270,7 @@ export class OrdersService {
     summary: Awaited<ReturnType<OrdersService['quoteParcel']>>['summary'];
     couponCode: string | null; drop: { line: string; lat: number; lng: number }; pickup: { lat: number; lng: number };
     note: string | null; parcel: ParcelDetails | null;
+    scheduledFor?: Date | null; prescriptionUrl?: string | null;
   }) {
     const online = o.paymentMethod === 'esewa' || o.paymentMethod === 'khalti';
     const [order] = await tx.insert(orders).values({
@@ -250,6 +282,7 @@ export class OrdersService {
       couponCode: o.couponCode, dropLine: o.drop.line, dropLat: o.drop.lat, dropLng: o.drop.lng,
       pickupLat: o.pickup.lat, pickupLng: o.pickup.lng, note: o.note, parcel: o.parcel,
       pickupOtp: o.type === 'parcel' ? randomDigits(4) : null, deliveryOtp: randomDigits(4),
+      scheduledFor: o.scheduledFor ?? null, prescriptionUrl: o.prescriptionUrl ?? null,
     }).returning();
     return order;
   }

@@ -95,7 +95,7 @@ export class CatalogController {
       .from(items)
       .where(and(eq(items.storeId, id), eq(items.available, true)))
       .orderBy(asc(items.id));
-    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name }).from(modules).where(eq(modules.id, store.moduleId));
+    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name, kind: modules.kind }).from(modules).where(eq(modules.id, store.moduleId));
     return { ...store, module: mod ?? null, categories: cats, items: its };
   }
 
@@ -106,7 +106,7 @@ export class CatalogController {
     if (!item) throw new NotFoundException('Item not found');
     const [store] = await this.db.select(publicStore).from(stores).where(and(eq(stores.id, item.storeId), eq(stores.status, 'approved')));
     if (!store) throw new NotFoundException('Item not found');
-    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name }).from(modules).where(eq(modules.id, store.moduleId));
+    const [mod] = await this.db.select({ slug: modules.slug, name: modules.name, kind: modules.kind }).from(modules).where(eq(modules.id, store.moduleId));
     const [cat] = item.categoryId ? await this.db.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.id, item.categoryId)) : [];
     const more = await this.db.select().from(items)
       .where(and(eq(items.storeId, store.id), eq(items.available, true), ne(items.id, id)))

@@ -7,17 +7,21 @@ import { money } from '@/lib/format';
 
 type Opt = { name: string; price: number };
 type Props = {
-  item: { id: number; name: string; price: number; discountPrice: number | null; variations: Opt[]; addons: Opt[]; stock: number | null };
+  item: { id: number; name: string; price: number; discountPrice: number | null; variations: Opt[]; addons: Opt[]; stock: number | null; details?: { rx?: boolean; minQty?: number; durationMin?: number } };
   store: { id: number; name: string; isOpen: boolean; isDemo?: boolean };
+  /** goods or booking; booking items are booked for a time at checkout. */
+  kind?: string;
 };
 
 /** Price, options, quantity and the add-to-cart buttons on the product page. */
-export default function BuyBox({ item, store }: Props) {
+export default function BuyBox({ item, store, kind }: Props) {
+  const minQty = item.details?.minQty ?? 1;
+  const booking = kind === 'booking';
   const router = useRouter();
   const cart = useCart();
   const [variation, setVariation] = useState(item.variations[0]?.name);
   const [addons, setAddons] = useState<string[]>([]);
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(item.details?.minQty ?? 1);
   const [added, setAdded] = useState(false);
 
   const soldOut = item.stock !== null && item.stock <= 0;
@@ -46,7 +50,12 @@ export default function BuyBox({ item, store }: Props) {
           </>
         )}
       </div>
-      <p className="mt-1 text-sm text-slate">Price includes VAT. Delivery fee is shown at checkout.</p>
+      <p className="mt-1 text-sm text-slate">{booking ? 'Price includes VAT. You choose the visit time at checkout.' : 'Price includes VAT. Delivery fee is shown at checkout.'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {item.details?.rx && <span className="rounded-md bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-800">Prescription needed: you upload a photo at checkout</span>}
+        {minQty > 1 && <span className="rounded-md bg-amber-50 px-2.5 py-1 text-sm font-semibold text-amber-900">Minimum order {minQty}</span>}
+        {item.details?.durationMin && <span className="rounded-md bg-bg px-2.5 py-1 text-sm font-semibold">About {item.details.durationMin >= 60 ? `${Math.round(item.details.durationMin / 6) / 10} h` : `${item.details.durationMin} min`}</span>}
+      </div>
 
       {item.variations.length > 0 && (
         <fieldset className="mt-6">
@@ -82,9 +91,9 @@ export default function BuyBox({ item, store }: Props) {
       <div className="mt-6 flex items-center gap-3">
         <span className="text-sm font-semibold">Quantity</span>
         <div className="flex items-center rounded-lg border border-line bg-white">
-          <button className="h-10 w-10 text-lg" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Fewer">−</button>
+          <button className="h-10 w-10 text-lg disabled:opacity-30" disabled={qty <= minQty} onClick={() => setQty(Math.max(minQty, qty - 1))} aria-label="Fewer">−</button>
           <span className="w-8 text-center font-semibold" aria-live="polite">{qty}</span>
-          <button className="h-10 w-10 text-lg" onClick={() => setQty(Math.min(item.stock ?? 20, qty + 1, 20))} aria-label="More">+</button>
+          <button className="h-10 w-10 text-lg" onClick={() => setQty(Math.min(item.stock ?? 999, qty + 1, minQty > 1 ? 999 : 20))} aria-label="More">+</button>
         </div>
         {item.stock !== null && item.stock > 0 && item.stock <= 5 && <span className="text-sm font-semibold text-warning">Only {item.stock} left</span>}
       </div>
@@ -95,10 +104,10 @@ export default function BuyBox({ item, store }: Props) {
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         <button className="btn-secondary h-12 rounded-full text-[15px]" disabled={blocked} onClick={add}>
-          {soldOut ? 'Sold out' : !store.isOpen ? 'Store closed' : added ? 'Added to cart' : 'Add to cart'}
+          {soldOut ? 'Sold out' : !store.isOpen ? (booking ? 'Not taking bookings' : 'Store closed') : added ? 'Added to cart' : 'Add to cart'}
         </button>
         <button className="btn-primary h-12 rounded-full text-[15px]" disabled={blocked} onClick={() => { add(); router.push('/checkout'); }}>
-          Buy now
+          {booking ? 'Book now' : 'Buy now'}
         </button>
       </div>
       {store.isDemo && <p className="mt-3 text-sm text-slate">This is a sample store for previewing Xaritoo. You can fill a cart, but it can&apos;t take orders.</p>}

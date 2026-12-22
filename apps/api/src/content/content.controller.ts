@@ -5,7 +5,7 @@ import { Throttle } from '@nestjs/throttler';
 import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Matches, Max, MaxLength,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsLatitude, IsLongitude, IsOptional, IsString, Matches, Max, MaxLength,
   Min, ValidateNested,
 } from 'class-validator';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
@@ -47,6 +47,7 @@ class SectionDto {
   @IsOptional() @IsString() @MaxLength(140) subtitle?: string;
   @IsOptional() @IsString() @MaxLength(40) module?: string;
   @IsOptional() @IsInt() @Min(1) @Max(48) limit?: number;
+  @IsOptional() @IsISO8601() endsAt?: string;
   @IsBoolean() active: boolean;
 }
 class AnnouncementDto {

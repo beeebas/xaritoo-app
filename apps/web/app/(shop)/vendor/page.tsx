@@ -9,12 +9,13 @@ import { api, apiBase, getTokens, setTokens, uploadImage } from '@/lib/api';
 import { useApi, useMe } from '@/lib/hooks';
 import { ago, dateTime, money, paymentLine, toPaisa, toRupees } from '@/lib/format';
 import { chime } from '@/lib/chime';
+import { useHome } from '@/lib/content';
 import type { Item } from '@/lib/types';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
 
-type Store = { id: number; name: string; status: string; isOpen: boolean; minOrder: number; prepMinutes: number; packagingFee: number; logoUrl: string | null; coverUrl: string | null; balance: number; selfDelivery: boolean };
-type Order = { id: number; code: string; status: string; total: number; subtotal: number; paymentMethod: string; paymentStatus: string; note: string | null; createdAt: string; riderId: number | null; items: { id: number; name: string; variation: string | null; quantity: number; addons: { name: string }[] }[] };
+type Store = { id: number; moduleId: number; name: string; status: string; isOpen: boolean; minOrder: number; prepMinutes: number; packagingFee: number; logoUrl: string | null; coverUrl: string | null; balance: number; selfDelivery: boolean };
+type Order = { id: number; code: string; status: string; total: number; subtotal: number; paymentMethod: string; paymentStatus: string; note: string | null; createdAt: string; riderId: number | null; scheduledFor?: string | null; prescriptionUrl?: string | null; dropLine?: string; items: { id: number; name: string; variation: string | null; quantity: number; addons: { name: string }[] }[] };
 type Cat = { id: number; name: string };
 
 function Apply({ onDone }: { onDone: () => void }) {
@@ -28,6 +29,7 @@ function Apply({ onDone }: { onDone: () => void }) {
         <Field label="Type">
           <select className="input" value={f.module} onChange={(e) => setF({ ...f, module: e.target.value })}>
             <option value="food">Restaurant</option><option value="grocery">Grocery</option><option value="ecommerce">Shop</option>
+            <option value="pharmacy">Pharmacy</option><option value="services">Home services</option><option value="wholesale">Wholesale</option>
           </select>
         </Field>
         <Field label="Store name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -111,6 +113,17 @@ function OrderCard({ o, store, act, busy, now }: { o: Order; store: Store; act: 
           <li key={i.id}><b className="tabular-nums">{i.quantity} ×</b> {i.name}{i.variation ? ` (${i.variation})` : ''}{i.addons.length ? <span className="text-slate"> + {i.addons.map((x) => x.name).join(', ')}</span> : null}</li>
         ))}
       </ul>
+      {o.scheduledFor && (
+        <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-900">
+          Visit: {new Date(o.scheduledFor).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' })}
+          {o.dropLine ? <span className="block font-normal">{o.dropLine}</span> : null}
+        </p>
+      )}
+      {o.prescriptionUrl && (
+        <a href={o.prescriptionUrl} target="_blank" rel="noopener" className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-900">
+          <img src={o.prescriptionUrl} alt="" className="h-10 w-10 rounded object-cover" />Check the prescription before accepting
+        </a>
+      )}
       {o.note && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm">Customer note: {o.note}</p>}
       <div className="flex items-center justify-between border-t border-line pt-2 text-sm"><span className="text-slate">Items</span><b className="tabular-nums">{money(o.subtotal)}</b></div>
       {ask ? (
@@ -200,7 +213,7 @@ function Orders({ store }: { store: Store }) {
   );
 }
 
-const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '', brand: '', unit: '', origin: '', highlights: '', specs: '' };
+const blankItem = { name: '', description: '', price: '', discountPrice: '', categoryId: '', stock: '', isVeg: '', variations: '', addons: '', imageUrl: '', brand: '', unit: '', origin: '', highlights: '', specs: '', rx: false, minQty: '', durationMin: '' };
 /** "Half:150, Full:250" <-> [{name, price}] with prices in paisa. */
 const parseOpts = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [n, p] = x.split(':'); return { name: n.trim(), price: toPaisa(p) }; });
 const showOpts = (o: { name: string; price: number }[]) => o.map((x) => `${x.name}:${x.price / 100}`).join(', ');
@@ -208,7 +221,8 @@ const showOpts = (o: { name: string; price: number }[]) => o.map((x) => `${x.nam
 const parseSpecs = (s: string) => s.split('\n').map((x) => x.split(':')).filter((x) => x.length > 1 && x[0].trim()).map(([l, ...v]) => ({ label: l.trim(), value: v.join(':').trim() })).filter((x) => x.value);
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-function Menu() {
+function Menu({ moduleId }: { moduleId: number }) {
+  const kind = useHome().data?.modules.find((m) => m.id === moduleId)?.slug;
   const items = useApi<Item[]>('/vendor/items');
   const cats = useApi<Cat[]>('/vendor/categories');
   const [f, setF] = useState(blankItem);
@@ -222,7 +236,10 @@ function Menu() {
       discountPrice: f.discountPrice ? toPaisa(f.discountPrice) : null, categoryId: f.categoryId ? Number(f.categoryId) : undefined,
       stock: f.stock === '' ? null : Number(f.stock), isVeg: f.isVeg === '' ? undefined : f.isVeg === 'veg',
       variations: parseOpts(f.variations), addons: parseOpts(f.addons), imageUrl: f.imageUrl || undefined, available: true,
-      details: { brand: f.brand || undefined, unit: f.unit || undefined, origin: f.origin || undefined, highlights: lines(f.highlights).slice(0, 8), specs: parseSpecs(f.specs).slice(0, 12) },
+      details: {
+        brand: f.brand || undefined, unit: f.unit || undefined, origin: f.origin || undefined, highlights: lines(f.highlights).slice(0, 8), specs: parseSpecs(f.specs).slice(0, 12),
+        rx: f.rx || undefined, minQty: Number(f.minQty) > 1 ? Number(f.minQty) : undefined, durationMin: Number(f.durationMin) >= 10 ? Number(f.durationMin) : undefined,
+      },
     };
     if (editing) await api(`/vendor/items/${editing}`, { method: 'PATCH', body });
     else await api('/vendor/items', { body });
@@ -249,6 +266,7 @@ function Menu() {
                   isVeg: i.isVeg == null ? '' : i.isVeg ? 'veg' : 'nonveg', variations: showOpts(i.variations), addons: showOpts(i.addons), imageUrl: i.imageUrl ?? '',
                   brand: i.details?.brand ?? '', unit: i.details?.unit ?? '', origin: i.details?.origin ?? '',
                   highlights: (i.details?.highlights ?? []).join('\n'), specs: (i.details?.specs ?? []).map((x) => `${x.label}: ${x.value}`).join('\n'),
+                  rx: !!i.details?.rx, minQty: i.details?.minQty ? String(i.details.minQty) : '', durationMin: i.details?.durationMin ? String(i.details.durationMin) : '',
                 }); }}>Edit</button></td>
               </tr>
             ))}
@@ -281,6 +299,12 @@ function Menu() {
             <Field label="Pack size"><input className="input" placeholder="500 g jar" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
           </div>
           <Field label="Made in or grown in"><input className="input" placeholder="Ilam, Koshi Province" value={f.origin} onChange={(e) => setF({ ...f, origin: e.target.value })} /></Field>
+          {kind === 'pharmacy' && (
+            <label className="flex items-start gap-2 rounded-lg bg-sky-50 p-3 text-sm"><input type="checkbox" className="mt-1" checked={f.rx} onChange={(e) => setF({ ...f, rx: e.target.checked })} />
+              <span><b>Prescription only.</b> Customers must upload a prescription photo before they can order this.</span></label>
+          )}
+          {kind === 'wholesale' && <Field label="Minimum order quantity" hint="Customers cannot order fewer than this"><input className="input" inputMode="numeric" value={f.minQty} onChange={(e) => setF({ ...f, minQty: e.target.value.replace(/\D/g, '') })} /></Field>}
+          {kind === 'services' && <Field label="How long the visit takes (minutes)"><input className="input" inputMode="numeric" placeholder="60" value={f.durationMin} onChange={(e) => setF({ ...f, durationMin: e.target.value.replace(/\D/g, '') })} /></Field>}
           <Field label="Highlights" hint="One per line, up to 8"><textarea className="input" rows={3} value={f.highlights} onChange={(e) => setF({ ...f, highlights: e.target.value })} /></Field>
           <Field label="Specifications" hint="One per line, like Warranty: 1 year"><textarea className="input" rows={3} value={f.specs} onChange={(e) => setF({ ...f, specs: e.target.value })} /></Field>
           <Field label="Photo"><input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (file) await a.run(async () => setF({ ...f, imageUrl: await uploadImage(file) })); }} /></Field>
@@ -360,7 +384,7 @@ export default function VendorPage() {
         {(['orders', 'menu', 'store'] as const).map((t) => <button key={t} className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => setTab(t)}>{t === 'orders' ? 'Live orders' : t === 'menu' ? 'Menu' : 'Store settings'}</button>)}
       </div>
       {tab === 'orders' && <Orders store={s} />}
-      {tab === 'menu' && <Menu />}
+      {tab === 'menu' && <Menu moduleId={s.moduleId} />}
       {tab === 'store' && <StoreSettings store={s} reload={store.reload} />}
     </>
   );

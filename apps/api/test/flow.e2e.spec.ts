@@ -400,6 +400,68 @@ describe('Phase 1 flows', () => {
     const after = await http.get('/v1/stores').query(KTM).expect(200);
     expect(after.body.some((s: { isDemo: boolean }) => s.isDemo)).toBe(false);
   });
+  it('services book a visit time, pharmacy needs a prescription, wholesale has minimums', async () => {
+    const mods = (await http.get('/v1/admin/modules').set(as(adminT)).expect(200)).body as { id: number; slug: string }[];
+    for (const slug of ['services', 'pharmacy', 'wholesale']) {
+      await http.patch(`/v1/admin/modules/${mods.find((m) => m.slug === slug)!.id}`).set(as(adminT)).send({ active: true }).expect(200);
+    }
+    const open = async (phone: string, module: string, name: string) => {
+      let t = await login(phone);
+      const st = await http.post('/v1/vendor/apply').set(as(t)).send({ module, name, address: 'Baneshwor', ...STORE_POS }).expect(201);
+      await http.patch(`/v1/admin/stores/${st.body.id}`).set(as(adminT)).send({ status: 'approved' }).expect(200);
+      t = await login(phone);
+      return { t, id: st.body.id as number, selfDelivery: st.body.selfDelivery as boolean };
+    };
+    const cust = await login('+9779811110020');
+    const when = (h: number) => { // h o'clock Nepal time, two days from now
+      const d = new Date(Date.now() + 2 * 86_400_000 + 345 * 60_000);
+      d.setUTCHours(h, 0, 0, 0);
+      return new Date(d.getTime() - 345 * 60_000).toISOString();
+    };
+
+    // Services: provider does the visit, no delivery fee, a time is required and checked.
+    const svc = await open('9855555501', 'services', 'Test Home Services');
+    expect(svc.selfDelivery).toBe(true);
+    const plumb = await http.post('/v1/vendor/items').set(as(svc.t)).send({ name: 'Plumber visit', price: 80000, details: { durationMin: 60 } }).expect(201);
+    const base = { storeId: svc.id, drop: HOME, paymentMethod: 'cod', items: [{ itemId: plumb.body.id, quantity: 1 }] };
+    await http.post('/v1/orders').set(as(cust)).send(base).expect(400);
+    await http.post('/v1/orders').set(as(cust)).send({ ...base, scheduledFor: new Date(Date.now() + 10 * 60_000).toISOString() }).expect(400); // too soon
+    await http.post('/v1/orders').set(as(cust)).send({ ...base, scheduledFor: when(22) }).expect(400); // 10 pm
+    await http.post('/v1/orders').set(as(cust)).send({ ...base, scheduledFor: new Date(Date.now() + 40 * 86_400_000).toISOString() }).expect(400);
+    const quote = await http.post('/v1/orders/quote').set(as(cust)).send({ ...base, scheduledFor: when(10) }).expect(201);
+    expect(quote.body.deliveryFee).toBe(0);
+    const booked = await http.post('/v1/orders').set(as(cust)).send({ ...base, scheduledFor: when(10) }).expect(201);
+    expect(new Date(booked.body.scheduledFor).toISOString()).toBe(when(10));
+    const seen = await http.get('/v1/vendor/orders').set(as(svc.t)).expect(200);
+    expect(seen.body[0].scheduledFor).toBeTruthy();
+
+    // Pharmacy: prescription-only items need a photo; over-the-counter items do not.
+    const ph = await open('9855555502', 'pharmacy', 'Test Pharmacy');
+    const otc = await http.post('/v1/vendor/items').set(as(ph.t)).send({ name: 'Paracetamol', price: 3000 }).expect(201);
+    const rx = await http.post('/v1/vendor/items').set(as(ph.t)).send({ name: 'Amoxicillin', price: 12000, details: { rx: true } }).expect(201);
+    const phBase = { storeId: ph.id, drop: HOME, paymentMethod: 'cod' };
+    await http.post('/v1/orders').set(as(cust)).send({ ...phBase, items: [{ itemId: otc.body.id, quantity: 1 }] }).expect(201);
+    const noRx = await http.post('/v1/orders').set(as(cust)).send({ ...phBase, items: [{ itemId: rx.body.id, quantity: 1 }] }).expect(400);
+    expect(noRx.body.message).toMatch(/prescription/i);
+    await http.post('/v1/orders').set(as(cust)).send({ ...phBase, items: [{ itemId: rx.body.id, quantity: 1 }], prescriptionUrl: 'javascript:alert(1)' }).expect(400);
+    const withRx = await http.post('/v1/orders').set(as(cust)).send({ ...phBase, items: [{ itemId: rx.body.id, quantity: 1 }], prescriptionUrl: '/uploads/abc-123.jpg' }).expect(201);
+    expect(withRx.body.prescriptionUrl).toBe('/uploads/abc-123.jpg');
+
+    // Wholesale: minimum quantity counts across options, and big quantities are allowed.
+    const ws = await open('9855555503', 'wholesale', 'Test Wholesale');
+    const rice = await http.post('/v1/vendor/items').set(as(ws.t)).send({ name: 'Rice 25 kg', price: 240000, details: { minQty: 2 } }).expect(201);
+    const wsBase = { storeId: ws.id, drop: HOME, paymentMethod: 'cod' };
+    const tooFew = await http.post('/v1/orders/quote').set(as(cust)).send({ ...wsBase, items: [{ itemId: rice.body.id, quantity: 1 }] }).expect(400);
+    expect(tooFew.body.message).toMatch(/minimum of 2/);
+    await http.post('/v1/orders/quote').set(as(cust)).send({ ...wsBase, items: [{ itemId: rice.body.id, quantity: 150 }] }).expect(201);
+    await http.post('/v1/vendor/items').set(as(ws.t)).send({ name: 'Bad', price: 100, details: { minQty: 0 } }).expect(400);
+    await http.patch('/v1/vendor/store').set(as(ws.t)).send({ coverUrl: 'x) ; background:url(evil' }).expect(400);
+
+    for (const slug of ['services', 'pharmacy', 'wholesale']) { // back to coming soon for the tests after this one
+      await http.patch(`/v1/admin/modules/${mods.find((m) => m.slug === slug)!.id}`).set(as(adminT)).send({ active: false }).expect(200);
+    }
+  });
+
   it('customers save and remove favourite stores and items', async () => {
     await http.put(`/v1/me/favorites/store/${storeId}`).expect(401);
     await http.put(`/v1/me/favorites/store/${storeId}`).set(as(customerT)).expect(200);

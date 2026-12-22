@@ -8,13 +8,13 @@ import { IconBike, IconPin, IconShield, IconStore, IconWallet } from '@/componen
 import { SITE, rupees, serverApi } from '@/lib/server';
 import { itemPath, slugify } from '@/lib/slug';
 
-type Details = { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[] };
+type Details = { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[]; rx?: boolean; minQty?: number; durationMin?: number };
 type ItemPage = {
   id: number; name: string; description: string | null; imageUrl: string | null; price: number; discountPrice: number | null;
   variations: { name: string; price: number }[]; addons: { name: string; price: number }[]; stock: number | null; isVeg: boolean | null;
   details: Details;
   store: { id: number; name: string; address: string; isOpen: boolean; isDemo?: boolean; prepMinutes: number; rating: number | null; ratingCount: number; logoUrl: string | null };
-  module: { slug: string; name: string } | null;
+  module: { slug: string; name: string; kind?: string } | null;
   category: { id: number; name: string } | null;
   related: ProductHit[];
 };
@@ -123,7 +123,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <span>Sold by <Link href={`/store/${i.store.id}`} className="font-semibold text-ink hover:underline">{i.store.name}</Link></span>
           </div>
           <hr className="my-5 border-line" />
-          <BuyBox item={i} store={i.store} />
+          <BuyBox item={i} store={i.store} kind={i.module?.kind} />
         </div>
 
         <aside className="space-y-3 text-sm lg:border-l lg:border-line lg:pl-6">

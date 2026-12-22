@@ -13,6 +13,8 @@ export class OrdersController {
     const q = await this.orders.quoteGoods(u.id, dto);
     return {
       storeId: q.store.id,
+      isBooking: q.isBooking,
+      needsPrescription: q.rxItems,
       lines: q.lines.map((l) => ({
         itemId: l.item.id, name: l.item.name, variation: l.variation, addons: l.addons,
         unitPrice: l.unitPrice, quantity: l.quantity, lineTotal: l.lineTotal,

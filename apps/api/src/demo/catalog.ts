@@ -6,7 +6,7 @@
 import type { ItemDetails } from '../db/schema';
 
 /** Bump when the catalog changes so servers that already loaded an older one refresh it. */
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 
 const u = (id: string, w = 800) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=75`;
 
@@ -16,7 +16,7 @@ export type DemoItem = {
   details?: ItemDetails;
 };
 export type DemoStore = {
-  key: string; name: string; module: 'food' | 'grocery' | 'ecommerce'; area: string; cover: string;
+  key: string; name: string; module: 'food' | 'grocery' | 'ecommerce' | 'pharmacy' | 'services' | 'wholesale'; area: string; cover: string;
   prepMinutes: number; minOrder: number; packagingFee: number; everywhere: boolean;
   menu: { category: string; items: DemoItem[] }[];
 };
@@ -239,6 +239,61 @@ export const DEMO_STORES: DemoStore[] = [
       ] },
       { category: 'Makeup', items: [
         { name: 'Everyday makeup kit', description: 'Foundation, blush, lip tint and brush.', price: 3200, discount: 2799, image: u('1583209814683-c023dd293cc6'), stock: 10 },
+      ] },
+    ],
+  },
+  {
+    key: 'pharmacy', name: 'Sanjeevani Health Pharmacy', module: 'pharmacy', area: 'Maharajgunj', cover: u('1631549916768-4119b2e5f926', 1200),
+    prepMinutes: 15, minOrder: 0, packagingFee: 0, everywhere: true,
+    menu: [
+      { category: 'Everyday care', items: [
+        { details: { unit: 'Box of 3 plies x 50', highlights: ['3-layer filter', 'Soft ear loops'] }, name: 'Surgical face masks, box of 50', description: 'Disposable 3-ply masks for daily use.', price: 450, discount: 399, image: u('1584634731339-252c581abfc5'), stock: 60 },
+        { details: { unit: '500 ml pump bottle', highlights: ['70% alcohol', 'Dries in seconds'] }, name: 'Hand sanitizer, 500 ml', description: 'Alcohol-based hand rub with aloe.', price: 380, image: u('1584744982491-665216d95f8b'), stock: 40 },
+        { details: { unit: 'Pack of 10 sachets', highlights: ['WHO formula', 'Mix one sachet in one litre of clean water'] }, name: 'Oral rehydration salts, 10 sachets', description: 'Replaces fluids and salts lost to diarrhoea or heat.', price: 150, image: u('1584308666744-24d5c474f2ae'), stock: 80 },
+      ] },
+      { category: 'Pain and fever', items: [
+        { details: { unit: 'Strip of 10 tablets', highlights: ['Read the leaflet before use', 'Ask the pharmacist if you take other medicines'] }, name: 'Paracetamol 500 mg, strip of 10', description: 'For fever and mild pain. Over the counter.', price: 30, image: u('1587854692152-cbe660dbde88'), stock: 200 },
+        { details: { unit: '1 digital thermometer', highlights: ['Reads in about 60 seconds', 'Beeps when done'] }, name: 'Digital thermometer', description: 'Oral or underarm, with a memory of the last reading.', price: 350, image: u('1584515933487-779824d29309'), stock: 25 },
+      ] },
+      { category: 'Prescription medicines', items: [
+        { details: { rx: true, unit: 'Strip of 10 capsules', highlights: ['Sold only with a valid prescription', 'The pharmacist checks your prescription before sending'] }, name: 'Amoxicillin 500 mg, strip of 10', description: 'Antibiotic. Needs a doctor\'s prescription.', price: 120, image: u('1471864190281-a93a3070b6de'), stock: 50 },
+        { details: { rx: true, unit: 'Strip of 10 tablets', highlights: ['Sold only with a valid prescription'] }, name: 'Metformin 500 mg, strip of 10', description: 'For type 2 diabetes. Needs a doctor\'s prescription.', price: 60, image: u('1576602976047-174e57a47881'), stock: 80 },
+      ] },
+    ],
+  },
+  {
+    key: 'homeservice', name: 'GharSathi Home Services', module: 'services', area: 'Baneshwor', cover: u('1581578731548-c64695cc6952', 1200),
+    prepMinutes: 60, minOrder: 0, packagingFee: 0, everywhere: true,
+    menu: [
+      { category: 'Repairs', items: [
+        { details: { durationMin: 60, highlights: ['Leaks, taps, toilets and pipes', 'Parts charged separately at shop price', 'Pay after the work is done'] }, name: 'Plumber visit, first hour', description: 'A verified plumber comes to your home with tools.', price: 800, image: u('1585704032915-c3400ca199e7') },
+        { details: { durationMin: 60, highlights: ['Switches, sockets, wiring and fans', 'Parts charged separately'] }, name: 'Electrician visit, first hour', description: 'A licensed electrician for home repairs and fittings.', price: 900, image: u('1621905251189-08b45d6a269e') },
+        { details: { durationMin: 90, highlights: ['Filter clean and gas check', 'Split and window units'] }, name: 'AC servicing, one unit', description: 'Cleaning and check-up so your AC cools well again.', price: 1500, discount: 1299, image: u('1607863680198-23d4b2565df0') },
+      ] },
+      { category: 'Cleaning', items: [
+        { details: { durationMin: 240, highlights: ['Two cleaners with supplies', 'Kitchen, bathrooms, floors and windows'] }, name: 'Deep cleaning, 2-bedroom flat', description: 'Top-to-bottom cleaning for a 2BHK.', price: 4500, discount: 3999, image: u('1563453392212-326f5e854473'),
+          variations: [{ name: '1 bedroom', price: 3000 }, { name: '2 bedrooms', price: 3999 }, { name: '3 bedrooms', price: 5200 }] },
+        { details: { durationMin: 120, highlights: ['Cleaner brings supplies'] }, name: 'Kitchen cleaning', description: 'Degreasing of hob, chimney, tiles and cabinets.', price: 1800, image: u('1556911220-bff31c812dba') },
+      ] },
+      { category: 'Painting and tutoring', items: [
+        { details: { durationMin: 60, highlights: ['Free colour and quantity estimate', 'Quote for the full job given on the visit'] }, name: 'Painter visit and estimate', description: 'A painter measures your rooms and gives a written quote.', price: 300, image: u('1562259949-e8e7689d7828') },
+        { details: { durationMin: 60, highlights: ['Grades 1 to 10', 'Maths, science and English'] }, name: 'Home tutor, one hour', description: 'A qualified tutor comes to your home.', price: 700, image: u('1503676260728-1c00da094a0b'),
+          variations: [{ name: 'Grades 1 to 5', price: 600 }, { name: 'Grades 6 to 10', price: 800 }] },
+      ] },
+    ],
+  },
+  {
+    key: 'wholesale', name: 'Valley Wholesale Traders', module: 'wholesale', area: 'Kalimati', cover: u('1553413077-190dd305871c', 1200),
+    prepMinutes: 60, minOrder: 5000, packagingFee: 0, everywhere: true,
+    menu: [
+      { category: 'Rice and staples', items: [
+        { details: { minQty: 2, unit: '25 kg sack', highlights: ['Minimum 2 sacks', 'Delivered to your shop door'], specs: [{ label: 'Per kg', value: 'Rs 92' }] }, name: 'Jeera masino rice, 25 kg sack', description: 'Aged, fine-grain rice for shops and restaurants.', price: 2400, discount: 2300, image: u('1586201375761-83865001e31c'), stock: 200 },
+        { details: { minQty: 1, unit: 'Carton of 12 x 1 litre', highlights: ['Sold by the carton'] }, name: 'Sunflower oil, carton of 12 x 1 L', description: 'Refined cooking oil in 1-litre pouches.', price: 3300, discount: 3150, image: u('1474979266404-7eaacbcd87c5'), stock: 120 },
+      ] },
+      { category: 'Shop supplies', items: [
+        { details: { minQty: 1, unit: 'Carton of 30 packs', highlights: ['Chicken flavour', 'Sold by the carton'] }, name: 'Instant noodles, carton of 30', description: 'Best-selling instant noodles for retail.', price: 750, discount: 699, image: u('1612929633738-8fe44f7ec841'), stock: 300 },
+        { details: { minQty: 5, unit: '1 kg pack', highlights: ['Minimum 5 packs', 'From Ilam estates'] }, name: 'CTC tea, 1 kg pack', description: 'Strong black tea for tea shops and hotels.', price: 650, image: u('1597318181409-cf64d0b5d8a2'), stock: 150 },
+        { details: { minQty: 3, unit: 'Box of 24 bars', highlights: ['Minimum 3 boxes'] }, name: 'Bath soap, box of 24', description: 'Herbal bathing bars for resale.', price: 1100, image: u('1600857544200-b2f666a9a2ec'), stock: 80 },
       ] },
     ],
   },

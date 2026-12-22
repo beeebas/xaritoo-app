@@ -1,12 +1,12 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength,
+  ArrayMaxSize, IsArray, IsDate, IsIn, IsInt, Matches, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength,
   Min, ValidateNested,
 } from 'class-validator';
 
 export class CartLineDto {
   @IsInt() itemId: number;
-  @IsInt() @Min(1) @Max(99) quantity: number;
+  @IsInt() @Min(1) @Max(999) quantity: number;
   @IsOptional() @IsString() variation?: string;
   @IsOptional() @IsArray() @IsString({ each: true }) addons?: string[];
 }
@@ -32,6 +32,10 @@ export class GoodsOrderInput {
   @IsOptional() @IsString() @MaxLength(40) couponCode?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100_000) tip?: number;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
+  /** Services: when the provider should come. */
+  @IsOptional() @Type(() => Date) @IsDate() scheduledFor?: Date;
+  /** Pharmacy: uploaded prescription photo, needed when any item is prescription-only. */
+  @IsOptional() @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s]+)$/, { message: 'Upload the prescription photo again' }) @MaxLength(500) prescriptionUrl?: string;
 }
 
 /** Quote takes the same body; payment method is optional there. */

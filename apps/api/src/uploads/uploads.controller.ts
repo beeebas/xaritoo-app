@@ -27,7 +27,7 @@ export class UploadsController {
     const ext = TYPES[file.mimetype];
     if (!ext || !looksLike(ext, file.buffer)) throw new BadRequestException('Only JPG, PNG or WebP images');
     mkdirSync(UPLOAD_DIR, { recursive: true });
-    const name = `${Date.now().toString(36)}-${randomBytes(6).toString('hex')}.${ext}`;
+    const name = `${Date.now().toString(36)}-${randomBytes(16).toString('hex')}.${ext}`;
     writeFileSync(join(UPLOAD_DIR, name), file.buffer);
     const base = process.env.PUBLIC_API_URL ?? '';
     return { url: `${base}/uploads/${name}`, path: `/uploads/${name}` };

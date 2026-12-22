@@ -34,7 +34,8 @@ const MODULES = [
   { slug: 'wholesale', name: 'Wholesale', kind: 'goods', defaultCommissionBp: 800, sortOrder: 7, active: false, icon: 'building', color: '#ECEFF3', tagline: 'Buy in bulk for your shop or salon', comingSoon: true },
 ];
 
-const PHASE1_ZONE_MODULES = ['food', 'grocery', 'ecommerce', 'parcel'];
+/** Every module is switched on per city; the module's own Live switch in admin decides whether customers see it. */
+const PHASE1_ZONE_MODULES = ['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale'];
 
 const PARCEL_CATEGORIES = [
   { name: 'Documents', baseFee: 6000, perKmFee: 1200, maxWeightKg: 2 },

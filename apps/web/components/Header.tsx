@@ -305,10 +305,12 @@ export default function Header() {
 
         <nav aria-label="Sections" className="hidden border-t border-line lg:block">
           <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-6 text-sm">
+            <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             <Suspense fallback={<NavLinks nav={NAV} module={null} />}>
               <NavLinksLive nav={NAV} />
             </Suspense>
-            <div className="ml-auto flex items-center gap-1">
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               <Link href="/vendor" className="whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
               <Link href="/rider" className="hidden whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
               {me?.role === 'admin' && <Link href="/admin" className="px-3 py-3 font-semibold text-brand-text">Admin</Link>}

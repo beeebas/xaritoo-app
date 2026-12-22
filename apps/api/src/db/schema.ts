@@ -193,7 +193,15 @@ export const categories = pgTable('categories', {
 export type ItemVariation = { name: string; price: number };
 export type ItemAddon = { name: string; price: number };
 /** Optional product facts for the product page and search engines. */
-export type ItemDetails = { brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[] };
+export type ItemDetails = {
+  brand?: string; unit?: string; origin?: string; highlights?: string[]; specs?: { label: string; value: string }[];
+  /** Pharmacy: sold only against a prescription photo. */
+  rx?: boolean;
+  /** Wholesale: smallest quantity per order. */
+  minQty?: number;
+  /** Services: how long the visit or session takes. */
+  durationMin?: number;
+};
 
 export const items = pgTable('items', {
   id: serial('id').primaryKey(),
@@ -274,6 +282,10 @@ export const orders = pgTable('orders', {
   pickupOtp: varchar('pickup_otp', { length: 6 }),
   deliveryOtp: varchar('delivery_otp', { length: 6 }).notNull(),
   cancelReason: text('cancel_reason'),
+  /** Services: the visit time the customer booked. */
+  scheduledFor: timestamp('scheduled_for', { withTimezone: true }),
+  /** Pharmacy: photo of the prescription for prescription-only items. */
+  prescriptionUrl: text('prescription_url'),
   settled: boolean('settled').notNull().default(false),
   rated: boolean('rated').notNull().default(false),
   createdAt: createdAt(),

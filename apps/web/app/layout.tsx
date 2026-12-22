@@ -1,5 +1,6 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import InstallApp from '@/components/InstallApp';
 import { ReactNode } from 'react';
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
     locale: 'en_NP',
     images: ['/brand/xaritoo-og.jpg'],
   },
+  appleWebApp: { capable: true, title: 'Xaritoo', statusBarStyle: 'default' },
   icons: {
     icon: [
       { url: '/brand/xaritoo-favicon-32.png', sizes: '32x32', type: 'image/png' },
@@ -40,6 +42,8 @@ const SITE_LD = [
 ];
 
 // Read at request time so one Docker image works for any API domain.
+export const viewport: Viewport = { themeColor: '#FA812F', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+
 export const dynamic = 'force-dynamic';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -57,7 +61,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: `window.__API__=${JSON.stringify(apiUrl)};` }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_LD) }} />
       </head>
-      <body>{children}</body>
+      <body>{children}<InstallApp /></body>
     </html>
   );
 }

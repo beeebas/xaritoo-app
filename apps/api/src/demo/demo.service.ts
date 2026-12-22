@@ -45,6 +45,7 @@ export class DemoService {
       }
       const mods = await tx.select().from(modules);
       const modId = new Map(mods.map((m) => [m.slug, m.id]));
+      const bookingMods = new Set(mods.filter((m) => m.kind === 'booking').map((m) => m.id));
       const allZones = await tx.select().from(zones).where(eq(zones.active, true));
 
       for (const zone of allZones) {
@@ -70,6 +71,7 @@ export class DemoService {
             address: isCapital ? `${d.area}, ${zone.city}` : zone.city,
             lat, lng, coverUrl: d.cover, status: 'approved', isOpen: true,
             minOrder: rs(d.minOrder), prepMinutes: d.prepMinutes, packagingFee: rs(d.packagingFee),
+            selfDelivery: bookingMods.has(moduleId),
           }).returning();
 
           for (const [ci, group] of d.menu.entries()) {

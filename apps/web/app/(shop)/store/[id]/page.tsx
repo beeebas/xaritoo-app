@@ -14,7 +14,7 @@ import type { Item } from '@/lib/types';
 type StoreDetail = {
   id: number; name: string; address: string; logoUrl: string | null; coverUrl: string | null; isOpen: boolean; isDemo?: boolean;
   minOrder: number; prepMinutes: number; packagingFee: number; ratingSum: number; ratingCount: number;
-  categories: { id: number; name: string }[]; items: Item[];
+  categories: { id: number; name: string }[]; items: Item[]; module?: { slug: string; name: string; kind: string } | null;
 };
 
 const pct = (price: number, discount: number | null) => (discount !== null && discount < price ? Math.round((1 - discount / price) * 100) : 0);
@@ -116,9 +116,11 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
   const hasOptions = item.variations.length > 0 || item.addons.length > 0;
   const fromPrice = item.variations.length ? Math.min(...item.variations.map((v) => v.price)) : item.discountPrice ?? item.price;
 
+  const minQty = item.details?.minQty ?? 1;
   const add = () => {
     if (hasOptions) return onOptions(item);
-    addToCart(store, { itemId: item.id, name: item.name, unitPrice: item.discountPrice ?? item.price });
+    // Wholesale items go in at their minimum quantity.
+    for (let n = 0; n < minQty; n++) addToCart(store, { itemId: item.id, name: item.name, unitPrice: item.discountPrice ?? item.price });
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);
   };
@@ -129,6 +131,9 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <div className="flex items-center gap-2">
           <VegMark veg={item.isVeg} />
           {off > 0 && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-text">{off}% off</span>}
+          {item.details?.rx && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800">Prescription needed</span>}
+          {minQty > 1 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">Min. {minQty}</span>}
+          {item.details?.durationMin && <span className="rounded bg-bg px-1.5 py-0.5 text-[11px] font-semibold text-slate">About {item.details.durationMin >= 60 ? `${Math.round(item.details.durationMin / 6) / 10} h` : `${item.details.durationMin} min`}</span>}
         </div>
         <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
@@ -151,7 +156,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
             disabled={!store.isOpen || soldOut}
             onClick={add}
           >
-            {soldOut ? 'Sold out' : added ? 'Added' : 'Add'}
+            {soldOut ? 'Sold out' : added ? 'Added' : store.module?.kind === 'booking' ? 'Book' : minQty > 1 ? `Add ${minQty}` : 'Add'}
           </button>
         </div>
         {hasOptions && !soldOut && <div className="mt-5 text-center text-[11px] text-slate">Options available</div>}
@@ -210,7 +215,9 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-sm">
             <div><dt className="text-slate">Status</dt><dd className={`font-semibold ${data.isOpen ? 'text-success' : 'text-error'}`}>{data.isOpen ? 'Open now' : 'Closed'}</dd></div>
-            <div><dt className="text-slate">Prep time</dt><dd className="font-semibold">{data.prepMinutes} min</dd></div>
+            {data.module?.kind === 'booking'
+              ? <div><dt className="text-slate">Visits</dt><dd className="font-semibold">7 am to 8 pm</dd></div>
+              : <div><dt className="text-slate">Prep time</dt><dd className="font-semibold">{data.prepMinutes} min</dd></div>}
             {data.minOrder > 0 && <div><dt className="text-slate">Min. order</dt><dd className="font-semibold">{money(data.minOrder)}</dd></div>}
             {rating !== null && <div><dt className="text-slate">Rating</dt><dd className="font-semibold"><span className="text-brand">★</span> {rating} <span className="font-normal text-slate">({data.ratingCount})</span></dd></div>}
           </dl>

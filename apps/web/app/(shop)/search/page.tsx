@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { IconSearch, IconStore } from '@/components/icons';
 import { api } from '@/lib/api';
 import ProductCard from '@/components/ProductCard';
@@ -14,6 +14,31 @@ type ItemHit = {
   imageUrl: string | null; price: number; discountPrice: number | null;
 };
 type Result = { stores: StoreHit[]; items: ItemHit[] };
+type Sort = 'best' | 'low' | 'high' | 'off';
+const SORTS: { id: Sort; label: string }[] = [{ id: 'best', label: 'Best match' }, { id: 'low', label: 'Price: low to high' }, { id: 'high', label: 'Price: high to low' }, { id: 'off', label: 'Biggest discount' }];
+const priceOf = (i: ItemHit) => i.discountPrice ?? i.price;
+const offOf = (i: ItemHit) => (i.discountPrice !== null && i.discountPrice < i.price ? 1 - i.discountPrice / i.price : 0);
+
+/** Sort and narrow results in the browser; the list is already limited to what delivers here. */
+function Filters({ f, set, count }: { f: { min: string; max: string; sale: boolean; open: boolean }; set: (p: Partial<{ min: string; max: string; sale: boolean; open: boolean }>) => void; count: number }) {
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="mb-2 text-sm font-bold">Price (Rs)</div>
+        <div className="flex items-center gap-2">
+          <input className="input" inputMode="numeric" placeholder="Min" aria-label="Minimum price" value={f.min} onChange={(e) => set({ min: e.target.value.replace(/\D/g, '') })} />
+          <span className="text-slate">to</span>
+          <input className="input" inputMode="numeric" placeholder="Max" aria-label="Maximum price" value={f.max} onChange={(e) => set({ max: e.target.value.replace(/\D/g, '') })} />
+        </div>
+      </div>
+      <div className="space-y-2.5">
+        <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.sale} onChange={(e) => set({ sale: e.target.checked })} /> On sale only</label>
+        <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.open} onChange={(e) => set({ open: e.target.checked })} /> Open stores only</label>
+      </div>
+      <p className="text-xs text-slate" aria-live="polite">{count} item{count === 1 ? '' : 's'} match</p>
+    </div>
+  );
+}
 
 function Results() {
   const params = useSearchParams();
@@ -21,6 +46,21 @@ function Results() {
   const loc = useLocation();
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>('best');
+  const [f, setF] = useState({ min: '', max: '', sale: false, open: false });
+  const [showFilters, setShowFilters] = useState(false);
+  const setFilter = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const items = useMemo(() => {
+    if (!res) return [];
+    const min = f.min ? Number(f.min) * 100 : 0;
+    const max = f.max ? Number(f.max) * 100 : Infinity;
+    const list = res.items.filter((i) => priceOf(i) >= min && priceOf(i) <= max && (!f.sale || offOf(i) > 0) && (!f.open || i.storeOpen));
+    if (sort === 'low') list.sort((a, b) => priceOf(a) - priceOf(b));
+    if (sort === 'high') list.sort((a, b) => priceOf(b) - priceOf(a));
+    if (sort === 'off') list.sort((a, b) => offOf(b) - offOf(a));
+    return list;
+  }, [res, f, sort]);
+  const filtering = !!(f.min || f.max || f.sale || f.open);
 
   useEffect(() => {
     if (!loc || !q) return;
@@ -80,12 +120,24 @@ function Results() {
               </ul>
             </section>
           )}
-          <section aria-labelledby="items-h">
-            <h2 id="items-h" className="mb-3 font-bold">Items <span className="text-sm font-normal text-slate">{res.items.length}</span></h2>
-            {res.items.length
-              ? <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{res.items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
-              : <p className="text-sm text-slate">No items match.</p>}
-          </section>
+          <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
+            <aside className="hidden h-fit rounded-2xl bg-white p-4 lg:block" aria-label="Filters"><Filters f={f} set={setFilter} count={items.length} /></aside>
+            <section aria-labelledby="items-h">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h2 id="items-h" className="mr-auto font-bold">Items <span className="text-sm font-normal text-slate">{items.length}{filtering ? ` of ${res.items.length}` : ''}</span></h2>
+                <button className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold lg:hidden ${filtering ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`} aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{filtering ? ' on' : ''}</button>
+                <label className="flex items-center gap-2 text-sm"><span className="text-slate">Sort</span>
+                  <select className="rounded-full border border-line bg-white px-3 py-1.5 text-sm font-semibold" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                    {SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              {showFilters && <div className="mb-4 rounded-2xl bg-white p-4 lg:hidden"><Filters f={f} set={setFilter} count={items.length} /></div>}
+              {items.length
+                ? <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5">{items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
+                : <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate">{filtering ? <>No items match these filters. <button className="font-semibold text-brand-text underline" onClick={() => setF({ min: '', max: '', sale: false, open: false })}>Clear filters</button></> : 'No items match.'}</p>}
+            </section>
+          </div>
         </div>
       )}
     </div>

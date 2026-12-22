@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, IsArray, IsBoolean, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { AuthUser, CurrentUser, Roles } from '../common/auth';
@@ -30,8 +30,8 @@ class UpdateStoreDto {
   @IsOptional() @IsInt() @Min(0) minOrder?: number;
   @IsOptional() @IsInt() @Min(0) @Max(180) prepMinutes?: number;
   @IsOptional() @IsInt() @Min(0) packagingFee?: number;
-  @IsOptional() @IsString() logoUrl?: string;
-  @IsOptional() @IsString() coverUrl?: string;
+  @IsOptional() @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s()'"]+)$/, { message: 'Upload the picture again' }) logoUrl?: string;
+  @IsOptional() @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s()'"]+)$/, { message: 'Upload the picture again' }) coverUrl?: string;
 }
 
 class CategoryDto {
@@ -55,13 +55,16 @@ class DetailsDto {
   @IsOptional() @IsString() @MaxLength(80) origin?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) @MaxLength(120, { each: true }) highlights?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => SpecDto) specs?: SpecDto[];
+  @IsOptional() @IsBoolean() rx?: boolean;
+  @IsOptional() @IsInt() @Min(1) @Max(999) minQty?: number;
+  @IsOptional() @IsInt() @Min(10) @Max(600) durationMin?: number;
 }
 
 class ItemDto {
   @IsString() @MaxLength(120) name: string;
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
   @IsOptional() @IsInt() categoryId?: number;
-  @IsOptional() @IsString() imageUrl?: string;
+  @IsOptional() @Matches(/^(\/uploads\/[\w.-]+|https:\/\/[^\s()'"]+)$/, { message: 'Upload the picture again' }) imageUrl?: string;
   @IsInt() @Min(0) price: number;
   @IsOptional() @IsInt() @Min(0) discountPrice?: number | null;
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => PricedOptionDto) variations?: PricedOptionDto[];
@@ -90,7 +93,7 @@ export class VendorController {
   @Post('apply')
   async apply(@CurrentUser() u: AuthUser, @Body() dto: ApplyStoreDto) {
     const [module] = await this.db.select().from(modules).where(eq(modules.slug, dto.module));
-    if (!module || module.kind !== 'goods') throw new BadRequestException('Unknown store type');
+    if (!module || (module.kind !== 'goods' && module.kind !== 'booking')) throw new BadRequestException('Unknown store type');
     const zone = await this.zones.requireZone(dto.lat, dto.lng);
     const [existing] = await this.db.select().from(stores).where(eq(stores.ownerId, u.id));
     if (existing) throw new BadRequestException('You already have a store');
@@ -98,6 +101,8 @@ export class VendorController {
     const [store] = await this.db.insert(stores).values({
       ownerId: u.id, moduleId: module.id, zoneId: zone.id, name: dto.name, slug, address: dto.address,
       lat: dto.lat, lng: dto.lng, phone: dto.phone ?? null, panVat: dto.panVat ?? null,
+      // Service providers do the visit themselves; no rider is sent.
+      selfDelivery: module.kind === 'booking',
     }).returning();
     return store;
   }

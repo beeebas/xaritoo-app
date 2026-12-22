@@ -16,7 +16,7 @@ type Detail = {
   id: number; code: string; type: string; status: string; paymentMethod: string; paymentStatus: string;
   subtotal: number; packagingFee: number; deliveryFee: number; discount: number; tip: number; total: number;
   dropLine: string; dropLat: number; dropLng: number; pickupLat: number; pickupLng: number;
-  deliveryOtp?: string; pickupOtp?: string | null; cancelReason: string | null; rated: boolean;
+  deliveryOtp?: string; pickupOtp?: string | null; cancelReason: string | null; rated: boolean; scheduledFor?: string | null; prescriptionUrl?: string | null;
   items: { id: number; name: string; variation: string | null; quantity: number; lineTotal: number }[];
   timeline: { id: number; status: string; createdAt: string; note: string | null }[];
   rider: { name: string | null; phone: string; vehicleNumber: string | null; lat: number | null; lng: number | null } | null;
@@ -82,6 +82,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
             <h1 className="text-lg font-bold">{data.type === 'parcel' ? 'Parcel' : 'Order'} {data.code}</h1>
             <Status value={data.status} />
           </div>
+          {data.scheduledFor && (
+            <p className="rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900">Visit booked for <b>{new Date(data.scheduledFor).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' })}</b></p>
+          )}
           <p className="text-[17px] font-semibold">{NOW[data.status]?.(data.type === 'parcel') ?? STATUS_LABEL[data.status]}</p>
           {active && stepIndex >= 0 && (
             <ol className="grid grid-cols-6 gap-1" aria-label="Order progress">

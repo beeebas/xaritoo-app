@@ -13,6 +13,7 @@ type Mod = { slug: string; name: string; kind: string; active: boolean };
 const KINDS: { kind: SectionKind; label: string; help: string; module?: boolean; limit?: boolean }[] = [
   { kind: 'hero', label: 'Big banner', help: 'Carousel of your Hero banners, with the two Side banners beside it on computers.' },
   { kind: 'modules', label: 'Service circles', help: 'One circle per service. Switched-off services marked Coming soon show greyed out.' },
+  { kind: 'flash', label: 'Flash Sale', help: 'Biggest discounts near the customer, with a countdown. Without an end time it restarts at midnight every day.', limit: true },
   { kind: 'offers', label: 'Offers row', help: 'Items with a sale price.', module: true, limit: true },
   { kind: 'stores', label: 'Stores row', help: 'Nearby stores. Sponsored stores come first.', module: true, limit: true },
   { kind: 'products', label: 'Products grid', help: 'A mix of items from different stores.', module: true, limit: true },
@@ -57,6 +58,7 @@ export default function AdminHome() {
         ...(s.subtitle ? { subtitle: s.subtitle } : {}),
         ...(s.module && meta(s.kind).module ? { module: s.module } : {}),
         ...(s.limit && meta(s.kind).limit ? { limit: Number(s.limit) } : {}),
+        ...(s.kind === 'flash' && s.endsAt ? { endsAt: s.endsAt } : {}),
       })),
     };
     await api('/admin/home', { method: 'PUT', body: clean });
@@ -114,6 +116,12 @@ export default function AdminHome() {
                       <option value="">All services</option>
                       {(mods.data ?? []).filter((x) => x.kind !== 'parcel').map((x) => <option key={x.slug} value={x.slug}>{x.name}{x.active ? '' : ' (off)'}</option>)}
                     </select>
+                  )}
+                  {s.kind === 'flash' && (
+                    <label className="flex items-center gap-2 text-sm text-slate">Ends
+                      <input className="input" type="datetime-local" value={s.endsAt ? new Date(new Date(s.endsAt).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+                        onChange={(e) => set(i, { endsAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
+                    </label>
                   )}
                   {m.limit && (
                     <label className="flex items-center gap-2 text-sm text-slate">Show up to

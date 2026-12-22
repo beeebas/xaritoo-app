@@ -111,7 +111,29 @@ function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
   const side = data?.promotions.side.slice(0, 2) ?? [];
   return (
     <section className="mx-auto max-w-[1280px] px-3 pt-3 lg:px-6 lg:pt-6">
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-4 lg:grid-cols-[1fr_300px] xl:grid-cols-[232px_1fr_280px]">
+        <nav aria-label="Categories" className="hidden rounded-2xl bg-white py-2 xl:block">
+          <ul>
+            {(data?.modules ?? []).map((m) => (
+              <li key={m.slug}>
+                {m.active ? (
+                  <Link href={moduleHref(m)} className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text">
+                    <ModuleIcon icon={m.icon} className="h-[18px] w-[18px] shrink-0 text-slate group-hover:text-brand-text" />
+                    <span className="flex-1 truncate">{m.name}</span>
+                    <IconArrow className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100" />
+                  </Link>
+                ) : (
+                  <span className="flex items-center gap-3 px-4 py-2 text-[14px] text-slate/70" title={`${m.name} is coming soon`}>
+                    <ModuleIcon icon={m.icon} className="h-[18px] w-[18px] shrink-0" />
+                    <span className="flex-1 truncate">{m.name}</span><span className="soon">Soon</span>
+                  </span>
+                )}
+              </li>
+            ))}
+            <li><Link href="/deals" className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text"><ModuleIcon icon="tag" className="h-[18px] w-[18px] text-crimson" /><span className="flex-1">Deals and codes</span></Link></li>
+            <li><Link href="/shop" className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text"><IconStore className="h-[18px] w-[18px] text-slate" /><span className="flex-1">All stores</span></Link></li>
+          </ul>
+        </nav>
         {data ? <Carousel slides={slides} hits={hits} /> : <div className="min-h-[230px] animate-pulse rounded-2xl bg-white sm:min-h-[300px]" />}
         <div className="hidden grid-rows-2 gap-4 lg:grid">
           {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : (
@@ -209,16 +231,91 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
 }
 
 function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
-  const list = hits ? (() => {
+  const [shown, setShown] = useState(s.limit ?? 18);
+  const all = hits ? (() => {
     const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
     for (const h of inModule(hits, data, s.module)) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
-    return [...first, ...rest].slice(0, s.limit ?? 18);
+    return [...first, ...rest];
   })() : null;
+  const list = all?.slice(0, shown) ?? null;
   if (list && !list.length) return null;
   return (
     <Panel s={s} action={s.module ? <More href={`/shop?module=${s.module}`}>See all</More> : undefined}>
       <ul className={GRID}>{list ? list.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+      {all && all.length > shown && (
+        <div className="mt-5 flex justify-center">
+          <button className="rounded-full border-2 border-brand px-8 py-2.5 font-semibold text-brand-text hover:bg-brand-soft" onClick={() => setShown((n) => n + 12)}>Load more</button>
+        </div>
+      )}
     </Panel>
+  );
+}
+
+/** Seconds left until the sale ends, ticking each second. Without an end time it runs to midnight Nepal time. */
+function useCountdown(endsAt?: string) {
+  const target = () => {
+    if (endsAt) return new Date(endsAt).getTime();
+    const npt = new Date(Date.now() + 345 * 60_000);
+    npt.setUTCHours(24, 0, 0, 0);
+    return npt.getTime() - 345 * 60_000;
+  };
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setLeft(Math.max(0, Math.floor((target() - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endsAt]);
+  return left;
+}
+
+type Deal = ProductHit & { percentOff: number };
+function Flash({ s }: { s: HomeSection }) {
+  const loc = useLocation();
+  const left = useCountdown(s.endsAt);
+  const [deals, setDeals] = useState<Deal[] | null>(null);
+  useEffect(() => {
+    if (!loc) return;
+    api<{ items: Deal[] }>(`/deals?lat=${loc.lat}&lng=${loc.lng}`).then((r) => setDeals(r.items.filter((d) => d.imageUrl).slice(0, s.limit ?? 12))).catch(() => setDeals([]));
+  }, [loc, s.limit]);
+  if (left === 0 || (deals && deals.length < 3)) return null;
+  const hms = left === null ? ['--', '--', '--'] : [Math.floor(left / 3600), Math.floor((left % 3600) / 60), left % 60].map((n) => String(n).padStart(2, '0'));
+  return (
+    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
+      <div className="overflow-hidden rounded-2xl bg-white">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 lg:px-6">
+          <h2 id={`sec-${s.id}`} className="flex items-center gap-2 text-[19px] font-bold tracking-tight text-crimson lg:text-[22px]">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></svg>{s.title}
+          </h2>
+          <div className="flex items-center gap-2 text-sm text-slate" aria-live="off">
+            <span>Ends in</span>
+            {hms.map((v, i) => (
+              <span key={i} className="flex items-center gap-1">
+                <span className="min-w-[30px] rounded-md bg-ink px-1.5 py-1 text-center font-bold tabular-nums text-white">{v}</span>{i < 2 && <span className="font-bold text-ink">:</span>}
+              </span>
+            ))}
+          </div>
+          <span className="flex-1" />
+          <More href="/deals">Shop all deals</More>
+        </div>
+        <div className="-mx-0 flex snap-x gap-3 overflow-x-auto p-3 lg:grid lg:grid-cols-6 lg:gap-4 lg:overflow-visible lg:p-5">
+          {(deals ?? Array.from({ length: 6 }, () => null)).map((d, k) => (
+            <div key={d?.id ?? k} className="w-[42%] shrink-0 snap-start sm:w-[28%] lg:w-auto">
+              {d ? (
+                <div>
+                  <ProductCard p={d} />
+                  <div className="mt-2 px-0.5">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-brand-soft" aria-hidden><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(95, 30 + d.percentOff * 1.5)}%` }} /></div>
+                    <div className="mt-1 text-[11px] font-semibold text-crimson">{d.percentOff}% off today</div>
+                  </div>
+                </div>
+              ) : <ProductCardSkeleton />}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -320,6 +417,7 @@ function Trust() {
 const FALLBACK: HomeSection[] = [
   { id: 'hero', kind: 'hero', title: 'Featured', active: true },
   { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
+  { id: 'flash', kind: 'flash', title: 'Flash Sale', active: true, limit: 12 },
   { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
   { id: 'stores', kind: 'stores', title: 'Popular stores', active: true, limit: 8 },
   { id: 'products', kind: 'products', title: 'Just for you', active: true, limit: 18 },
@@ -339,6 +437,7 @@ export default function Home() {
           switch (s.kind) {
             case 'hero': return <Hero key={s.id} data={data} hits={hits} />;
             case 'modules': return <Modules key={s.id} s={s} data={data} />;
+            case 'flash': return <Flash key={s.id} s={s} />;
             case 'offers': return <Offers key={s.id} s={s} hits={hits} data={data} />;
             case 'stores': return <Stores key={s.id} s={s} />;
             case 'products': return <Products key={s.id} s={s} hits={hits} data={data} />;

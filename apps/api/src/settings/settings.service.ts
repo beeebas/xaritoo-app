@@ -20,9 +20,10 @@ export type SettingsShape = {
   home: HomeLayout;
 };
 
-export const SECTION_KINDS = ['hero', 'modules', 'offers', 'stores', 'products', 'strip', 'tiles', 'trust'] as const;
+export const SECTION_KINDS = ['hero', 'modules', 'flash', 'offers', 'stores', 'products', 'strip', 'tiles', 'trust'] as const;
 export type SectionKind = (typeof SECTION_KINDS)[number];
-export type HomeSection = { id: string; kind: SectionKind; title: string; subtitle?: string; module?: string; limit?: number; active: boolean };
+/** endsAt: Flash Sale end time; without one the sale runs to midnight Nepal time every day. */
+export type HomeSection = { id: string; kind: SectionKind; title: string; subtitle?: string; module?: string; limit?: number; endsAt?: string; active: boolean };
 export type HomeLayout = {
   announcement: { active: boolean; text: string; linkUrl: string };
   sections: HomeSection[];
@@ -34,6 +35,7 @@ export const DEFAULT_HOME: HomeLayout = {
   sections: [
     { id: 'hero', kind: 'hero', title: 'Featured', active: true },
     { id: 'modules', kind: 'modules', title: 'Shop by service', active: true },
+    { id: 'flash', kind: 'flash', title: 'Flash Sale', active: true, limit: 12 },
     { id: 'offers', kind: 'offers', title: "Today's offers", active: true, limit: 6 },
     { id: 'stores', kind: 'stores', title: 'Popular stores', active: true, limit: 8 },
     { id: 'strip', kind: 'strip', title: 'Promotions', active: true },
