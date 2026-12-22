@@ -74,7 +74,7 @@ describe('Phase 1 flows', () => {
     await http.get('/health').expect(200);
     const z = await http.get('/v1/zones/resolve').query(KTM).expect(200);
     expect(z.body.zone.city).toBe('Kathmandu');
-    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toEqual(['food', 'grocery', 'ecommerce', 'parcel']);
+    expect(z.body.modules.map((m: { slug: string }) => m.slug)).toEqual(['food', 'grocery', 'ecommerce', 'parcel', 'pharmacy', 'services', 'wholesale']);
     const outside = await http.get('/v1/zones/resolve').query({ lat: 28.2, lng: 84.0 }).expect(200);
     expect(outside.body.zone).toBeNull();
     const butwal = await http.get('/v1/zones/resolve').query({ lat: 27.7, lng: 83.46 }).expect(200);
@@ -474,9 +474,11 @@ describe('Phase 1 flows', () => {
     await http.post('/v1/vendor/items').set(as(ws.t)).send({ name: 'Bad', price: 100, details: { minQty: 0 } }).expect(400);
     await http.patch('/v1/vendor/store').set(as(ws.t)).send({ coverUrl: 'x) ; background:url(evil' }).expect(400);
 
-    for (const slug of ['services', 'pharmacy', 'wholesale']) { // back to coming soon for the tests after this one
-      await http.patch(`/v1/admin/modules/${mods.find((m) => m.slug === slug)!.id}`).set(as(adminT)).send({ active: false }).expect(200);
-    }
+    // Switching off still works and hides the service; switched back on as it ships.
+    const svcMod = mods.find((m) => m.slug === 'services')!;
+    await http.patch(`/v1/admin/modules/${svcMod.id}`).set(as(adminT)).send({ active: false }).expect(200);
+    await http.post('/v1/orders').set(as(cust)).send({ ...base, scheduledFor: when(11) }).expect(400);
+    await http.patch(`/v1/admin/modules/${svcMod.id}`).set(as(adminT)).send({ active: true }).expect(200);
   });
 
   it('customers save and remove favourite stores and items', async () => {
@@ -518,7 +520,7 @@ describe('Phase 1 flows', () => {
     expect(home.body.sections.map((x: { kind: string }) => x.kind)).toEqual(expect.arrayContaining(['hero', 'modules', 'stores']));
     const slugs = home.body.modules.map((m: { slug: string }) => m.slug);
     expect(slugs).toEqual(expect.arrayContaining(['food', 'pharmacy', 'services']));
-    expect(home.body.modules.find((m: { slug: string }) => m.slug === 'services')).toMatchObject({ active: false, comingSoon: true });
+    expect(home.body.modules.find((m: { slug: string }) => m.slug === 'services')).toMatchObject({ active: true, comingSoon: true });
 
     // Only admins can edit, and bad input is refused.
     await http.put('/v1/admin/home').set(as(customerT)).send(home.body).expect(403);
