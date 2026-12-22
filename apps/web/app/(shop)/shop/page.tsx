@@ -35,7 +35,7 @@ function LocationPicker({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 rounded-[20px] border border-line bg-white p-6 md:p-8">
+    <div className="mx-auto max-w-3xl space-y-5 rounded-2xl bg-white p-6 md:p-8">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">Where should we deliver?</h1>
         <p className="mt-1 text-ink-soft">Choose your city, share your location, or tap the map to drop a pin.</p>
@@ -105,20 +105,20 @@ function Home() {
           <button onClick={() => setPicking(true)} className="inline-flex items-center gap-1.5 text-sm text-slate hover:text-ink">
             <IconPin className="h-4 w-4 text-brand-text" /> {loc.line}, {info.zone.name} <span className="link">Change</span>
           </button>
-          <h1 className="mt-1 text-[28px] font-bold tracking-tight">What would you like today?</h1>
+          <h1 className="mt-1 text-[24px] font-bold tracking-tight lg:text-[28px]">What would you like today?</h1>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0">
         {info.modules.map((m) =>
           m.kind === 'parcel' ? (
-            <Link key={m.id} href="/parcel" className="flex items-center gap-3 rounded-[14px] border border-line bg-white p-4 font-semibold hover:border-slate">
-              <ModIcon slug={m.slug} className="h-7 w-7 text-slate" />{m.name}
+            <Link key={m.id} href="/parcel" className="flex shrink-0 items-center gap-2 rounded-full bg-white py-2 pl-2 pr-4 text-[15px] font-semibold">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-brand-text"><ModIcon slug={m.slug} className="h-5 w-5" /></span>{m.name}
             </Link>
           ) : (
             <button key={m.id} onClick={() => setModule(m.slug)} aria-pressed={module === m.slug}
-              className={`flex items-center gap-3 rounded-[14px] border p-4 text-left font-semibold transition ${module === m.slug ? 'border-brand bg-brand-soft text-ink' : 'border-line bg-white hover:border-slate'}`}>
-              <ModIcon slug={m.slug} className={`h-7 w-7 ${module === m.slug ? 'text-brand-text' : 'text-slate'}`} />{m.name}
+              className={`flex shrink-0 items-center gap-2 rounded-full py-2 pl-2 pr-4 text-[15px] font-semibold transition ${module === m.slug ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
+              <span className={`flex h-8 w-8 items-center justify-center rounded-full ${module === m.slug ? 'bg-brand text-ink' : 'bg-brand-soft text-brand-text'}`}><ModIcon slug={m.slug} className="h-5 w-5" /></span>{m.name}
             </button>
           ),
         )}
@@ -126,7 +126,7 @@ function Home() {
 
       {module && (
         <>
-          <input className="input py-3.5 text-base" placeholder="Search restaurants and stores" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input rounded-full py-3 text-base" placeholder="Search restaurants and stores" value={q} onChange={(e) => setQ(e.target.value)} />
           {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>No stores here yet.</Empty> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {stores.map((s) => <StoreCard key={s.id} s={s} />)}

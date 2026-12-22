@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { IconSearch, IconStore } from '@/components/icons';
 import { api } from '@/lib/api';
-import { money } from '@/lib/format';
+import ProductCard from '@/components/ProductCard';
 import { useLocation } from '@/lib/hooks';
 
 type StoreHit = { id: number; name: string; address: string; logoUrl: string | null; isOpen: boolean; ratingSum: number; ratingCount: number };
@@ -61,53 +61,30 @@ function Results() {
       ) : !res.stores.length && !res.items.length ? (
         <Empty title={`No matches for “${q}”`} text="Check the spelling, or try a shorter word like “momo” instead of “buff momo set”." />
       ) : (
-        <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_2fr]">
-          <section aria-labelledby="stores-h">
-            <h2 id="stores-h" className="flex items-baseline gap-2 font-semibold">Stores <span className="text-sm font-normal text-slate">{res.stores.length}</span></h2>
-            {res.stores.length ? (
-              <ul className="mt-3 divide-y divide-line rounded-[14px] border border-line bg-white">
+        <div className="mt-5 space-y-6">
+          {res.stores.length > 0 && (
+            <section aria-labelledby="stores-h" className="rounded-2xl bg-white p-4">
+              <h2 id="stores-h" className="font-bold">Stores <span className="text-sm font-normal text-slate">{res.stores.length}</span></h2>
+              <ul className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
                 {res.stores.map((s) => (
-                  <li key={s.id}>
-                    <Link href={`/store/${s.id}`} className="flex items-center gap-3 p-4 hover:bg-bg">
+                  <li key={s.id} className="shrink-0">
+                    <Link href={`/store/${s.id}`} className="flex items-center gap-2.5 rounded-full border border-line py-1.5 pl-1.5 pr-4 hover:border-brand">
                       {s.logoUrl
-                        ? <img src={s.logoUrl} alt="" className="h-10 w-10 rounded-full border border-line object-cover" loading="lazy" />
-                        : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-bg text-slate"><IconStore className="h-5 w-5" /></span>}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{s.name}</span>
-                        <span className="block truncate text-sm text-slate">{s.address}</span>
-                      </span>
-                      <span className={`text-xs font-medium ${s.isOpen ? 'text-success' : 'text-slate'}`}>{s.isOpen ? 'Open' : 'Closed'}</span>
+                        ? <img src={s.logoUrl} alt="" className="h-8 w-8 rounded-full object-cover" loading="lazy" />
+                        : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-bg text-slate"><IconStore className="h-4 w-4" /></span>}
+                      <span className="text-sm font-semibold">{s.name}</span>
+                      {!s.isOpen && <span className="text-xs text-slate">Closed</span>}
                     </Link>
                   </li>
                 ))}
               </ul>
-            ) : <p className="mt-3 text-sm text-slate">No store names match.</p>}
-          </section>
-
+            </section>
+          )}
           <section aria-labelledby="items-h">
-            <h2 id="items-h" className="flex items-baseline gap-2 font-semibold">Items <span className="text-sm font-normal text-slate">{res.items.length}</span></h2>
-            {res.items.length ? (
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {res.items.map((i) => (
-                  <li key={i.id}>
-                    <Link href={`/store/${i.storeId}`} className="flex h-full gap-3 rounded-[14px] border border-line bg-white p-3 hover:shadow-[var(--shadow-card)]">
-                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-[10px] bg-bg">
-                        {i.imageUrl && <img src={i.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium leading-snug">{i.name}</div>
-                        <div className="truncate text-sm text-slate">{i.storeName}{!i.storeOpen && ' · closed now'}</div>
-                        <div className="mt-1.5 text-sm">
-                          {i.discountPrice !== null && i.discountPrice < i.price ? (
-                            <><b>{money(i.discountPrice)}</b> <s className="text-slate">{money(i.price)}</s></>
-                          ) : <b>{money(i.price)}</b>}
-                        </div>
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-3 text-sm text-slate">No items match.</p>}
+            <h2 id="items-h" className="mb-3 font-bold">Items <span className="text-sm font-normal text-slate">{res.items.length}</span></h2>
+            {res.items.length
+              ? <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{res.items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
+              : <p className="text-sm text-slate">No items match.</p>}
           </section>
         </div>
       )}
@@ -117,7 +94,7 @@ function Results() {
 
 function Empty({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto mt-6 flex max-w-lg flex-col items-center rounded-[14px] border border-line bg-white px-6 py-12 text-center">
+    <div className="mx-auto mt-6 flex max-w-lg flex-col items-center rounded-2xl bg-white px-6 py-12 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand-text"><IconSearch className="h-6 w-6" /></span>
       <h1 className="mt-4 text-lg font-semibold">{title}</h1>
       <p className="mt-1 text-slate">{text}</p>

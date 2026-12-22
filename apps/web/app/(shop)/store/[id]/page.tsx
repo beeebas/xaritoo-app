@@ -122,7 +122,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
   };
 
   return (
-    <li className="flex gap-4 rounded-[14px] border border-line bg-white p-4">
+    <li className="flex gap-4 rounded-xl bg-white p-4">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <VegMark veg={item.isVeg} />
@@ -131,7 +131,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <h3 className="mt-1.5 font-semibold leading-snug">{item.name}</h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
-          <b>{money(fromPrice)}</b>
+          <b className="text-[16px] text-brand-text">{money(fromPrice)}</b>
           {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
         </div>
         {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
@@ -145,7 +145,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
               : <div className="flex h-full items-center justify-center text-line"><IconStore className="h-8 w-8" /></div>}
           </div>
           <button
-            className="absolute -bottom-3 left-1/2 w-[84%] -translate-x-1/2 rounded-[10px] border border-line bg-white py-1.5 text-sm font-bold text-brand-text shadow-[var(--shadow-card)] hover:bg-brand-soft disabled:cursor-not-allowed disabled:text-slate"
+            className="absolute -bottom-3 left-1/2 w-[84%] -translate-x-1/2 rounded-full bg-brand py-1.5 text-sm font-bold text-ink shadow-[0_4px_12px_rgba(250,129,47,.35)] hover:bg-brand-deep disabled:cursor-not-allowed disabled:bg-line disabled:text-slate disabled:shadow-none"
             disabled={!store.isOpen || soldOut}
             onClick={add}
           >
@@ -194,7 +194,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
   return (
     <>
       {/* Store header */}
-      <div className="overflow-hidden rounded-[20px] border border-line bg-white">
+      <div className="overflow-hidden rounded-2xl bg-white">
         <div className="relative h-40 bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
           <div className="absolute inset-0 bg-gradient-to-t from-ink/50 to-transparent" />
         </div>
@@ -223,22 +223,22 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
       <div className="mt-6 grid gap-6 lg:grid-cols-[200px_1fr_320px]">
         {/* Category index */}
         <nav aria-label="Menu sections" className="hidden lg:block">
-          <ul className="sticky top-40 space-y-1 text-sm">
+          <ul className="sticky top-32 space-y-1 rounded-2xl bg-white p-2 text-sm">
             {groups.map((g) => (
-              <li key={g.id}><a href={`#${g.id}`} className="block rounded-[10px] px-3 py-2 text-slate hover:bg-white hover:text-ink">{g.name} <span className="text-slate/70">{g.items.length}</span></a></li>
+              <li key={g.id}><a href={`#${g.id}`} className="block rounded-lg px-3 py-2 text-slate hover:bg-brand-soft hover:text-ink">{g.name} <span className="text-slate/70">{g.items.length}</span></a></li>
             ))}
           </ul>
         </nav>
 
         <div className="min-w-0">
-          <div className="sticky top-[118px] z-10 -mx-1 bg-bg px-1 pb-3 lg:top-[126px]">
-            <label className="flex h-11 items-center rounded-[10px] border border-line bg-white focus-within:border-brand">
+          <div className="sticky top-[108px] z-10 -mx-1 bg-bg px-1 pb-3 pt-1 lg:top-[112px]">
+            <label className="flex h-11 items-center rounded-full border border-line bg-white focus-within:border-brand">
               <IconSearch className="ml-3 h-5 w-5 text-slate" />
               <span className="sr-only">Search this store</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search in ${data.name}`} className="h-full flex-1 bg-transparent px-3 text-sm outline-none" />
             </label>
             <div className="mt-2 flex gap-2 overflow-x-auto lg:hidden">
-              {groups.map((g) => <a key={g.id} href={`#${g.id}`} className="whitespace-nowrap rounded-full border border-line bg-white px-3 py-1 text-sm">{g.name}</a>)}
+              {groups.map((g) => <a key={g.id} href={`#${g.id}`} className="whitespace-nowrap rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold">{g.name}</a>)}
             </div>
           </div>
           {!groups.length ? (
@@ -254,7 +254,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
         </div>
 
         {/* Cart */}
-        <aside className="hidden h-fit rounded-[14px] border border-line bg-white p-5 lg:sticky lg:top-40 lg:block">
+        <aside className="hidden h-fit rounded-2xl bg-white p-5 lg:sticky lg:top-32 lg:block">
           <h2 className="flex items-center gap-2 font-bold"><IconCart className="h-5 w-5" /> Your cart</h2>
           {!mine ? (
             <p className="mt-3 text-sm text-slate">Items you add from {data.name} appear here.</p>
@@ -282,9 +282,9 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
 
       {/* Mobile cart bar */}
       {mine && count > 0 && (
-        <Link href="/checkout" className="fixed inset-x-4 bottom-4 z-20 flex items-center justify-between rounded-[14px] bg-ink px-5 py-3.5 text-white shadow-[var(--shadow-popover)] lg:hidden">
+        <Link href="/checkout" className="fixed inset-x-3 bottom-[calc(70px+env(safe-area-inset-bottom))] z-30 flex items-center justify-between rounded-2xl bg-brand px-5 py-3.5 text-ink shadow-[0_10px_30px_rgba(250,129,47,.45)] lg:hidden">
           <span className="text-sm">{count} {count === 1 ? 'item' : 'items'}, <b>{money(subtotal)}</b></span>
-          <span className="font-semibold">View cart</span>
+          <span className="font-bold">View cart</span>
         </Link>
       )}
 

@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import { ErrorNote, Field, useAction } from '@/components/ui';
+import { Logo } from '@/components/icons';
 import { api, setTokens } from '@/lib/api';
 
 function LoginForm() {
@@ -31,18 +32,23 @@ function LoginForm() {
     });
 
   return (
-    <div className="mx-auto mt-16 max-w-sm card space-y-4">
-      <h1 className="text-xl font-bold">Log in or sign up</h1>
+    <div className="mx-auto my-8 max-w-sm space-y-4 rounded-2xl bg-white p-6 sm:my-16 sm:p-8">
+      <Logo className="h-12 w-12" />
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Log in or sign up</h1>
+        <p className="mt-1 text-slate">Enter your mobile number. We&apos;ll text you a code, no password needed.</p>
+      </div>
       {!sent ? (
         <>
           <Field label="Mobile number">
-            <input className="input" inputMode="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <div className="flex items-center rounded-[10px] border border-line focus-within:border-brand"><span className="border-r border-line px-3 text-sm font-semibold text-slate">+977</span><input className="h-12 w-full bg-transparent px-3 text-base outline-none" inputMode="tel" autoComplete="tel" placeholder="98XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
           </Field>
-          <button className="btn-primary w-full" disabled={a.busy || phone.length < 10} onClick={request}>Send code</button>
+          <button className="btn-primary w-full py-3 text-base" disabled={a.busy || phone.length < 10} onClick={request}>Send code</button>
+          <p className="text-center text-xs text-slate">By continuing you agree to Xaritoo&apos;s terms and privacy policy.</p>
         </>
       ) : (
         <>
-          <p className="text-sm text-stone-600">We sent a 6-digit code to {phone}.</p>
+          <p className="text-sm text-slate">We sent a 6-digit code to {phone}.</p>
           {sent.devCode && <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">Test mode: code filled in automatically.</p>}
           <Field label="Code">
             <input className="input tracking-widest" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
@@ -50,8 +56,8 @@ function LoginForm() {
           <Field label="Your name (new accounts)">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <button className="btn-primary w-full" disabled={a.busy || code.length < 4} onClick={verify}>Continue</button>
-          <button className="text-sm text-stone-500 hover:underline" onClick={() => setSent(null)}>Change number</button>
+          <button className="btn-primary w-full py-3 text-base" disabled={a.busy || code.length < 4} onClick={verify}>Continue</button>
+          <button className="text-sm text-slate hover:underline" onClick={() => setSent(null)}>Change number</button>
         </>
       )}
       <ErrorNote error={a.error} />
@@ -63,9 +69,11 @@ export default function LoginPage() {
   return (
     <>
       <Header />
-      <Suspense>
-        <LoginForm />
-      </Suspense>
+      <main className="px-3">
+        <Suspense>
+          <LoginForm />
+        </Suspense>
+      </main>
     </>
   );
 }
