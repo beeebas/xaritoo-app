@@ -42,10 +42,10 @@ function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
   const fg = p.textColor ?? inkOn(bg);
   const btn = fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink';
   return (
-    <PromoLink p={p} className="relative grid min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10" style={{ background: bg, color: fg }}>
+    <PromoLink p={p} className="relative grid min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10 xl:grid-cols-[1.35fr_1fr] xl:p-8" style={{ background: bg, color: fg }}>
       <div className="animate-[fade_.4s_ease]">
         {p.sponsored && <div className="mb-2"><SponsoredTag light /></div>}
-        <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px]">{p.title}</h2>
+        <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px] xl:text-[32px]">{p.title}</h2>
         {p.subtitle && <p className="mt-3 max-w-[40ch] text-[15px] opacity-85 sm:text-base">{p.subtitle}</p>}
         {p.ctaLabel && p.linkUrl && <span className={`${btn} mt-5 rounded-full px-6 py-3 text-[15px]`}>{p.ctaLabel}</span>}
       </div>
@@ -54,7 +54,7 @@ function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
           <img src={p.imageUrl} alt="" className="absolute inset-0 h-full w-full rounded-2xl object-cover" />
         </div>
       ) : (
-        <div className="relative hidden h-[220px] sm:block" aria-hidden>
+        <div className="relative hidden h-[220px] origin-right sm:block xl:scale-[.7]" aria-hidden>
           {pics.map((x, k) => (
             <img key={x.id} src={x.imageUrl!.replace('w=800', 'w=480')} alt="" loading="lazy"
               className="absolute rounded-2xl object-cover shadow-[0_18px_40px_rgba(0,0,0,.25)]"
