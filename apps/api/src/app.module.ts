@@ -27,6 +27,8 @@ import { UploadsController } from './uploads/uploads.controller';
 import { DemoController } from './demo/demo.controller';
 import { DemoService } from './demo/demo.service';
 import { LaunchService } from './launch/launch.service';
+import { OutreachController } from './outreach/outreach.controller';
+import { MailerService } from './outreach/mailer.service';
 import { AuditInterceptor } from './demo/audit';
 
 @Public()
@@ -75,14 +77,14 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
   controllers: [
     HealthController, AuthController, UsersController, ContentController, ZonesController, CatalogController, VendorController,
     OrdersController, RidersController, PaymentsController, AdminController, SettingsController, UploadsController,
-    DemoController,
+    DemoController, OutreachController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways,
-    RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService, LaunchService,
+    RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService, LaunchService, MailerService,
   ],
 })
 export class AppModule {}

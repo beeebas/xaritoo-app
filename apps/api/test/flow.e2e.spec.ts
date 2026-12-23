@@ -13,6 +13,8 @@ import { seed } from '../src/db/seed';
 import { esewaSign, PaymentGateways } from '../src/payments/gateways';
 import { OAuth2Client } from 'google-auth-library';
 import { LaunchService } from '../src/launch/launch.service';
+import { MailerService } from '../src/outreach/mailer.service';
+import { OutreachController } from '../src/outreach/outreach.controller';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://superapp:superapp@localhost:5432/superapp_test';
 const KTM = { lat: 27.7172, lng: 85.324 }; // Kathmandu, inside the seeded zone
@@ -774,5 +776,42 @@ describe('Phase 1 flows', () => {
     expect(upd.body.status).toBe('contacted');
     const reach = (await http.get('/v1/advertise/reach').expect(200)).body;
     expect(reach.cities).toBeGreaterThan(0);
+  });
+
+  it('admin outreach: starting list, one-by-one emails, logs, do-not-contact and a daily limit', async () => {
+    await app.get(OutreachController).onModuleInit();
+    await http.get('/v1/admin/outreach').set(as(customerT)).expect(403);
+    const list = (await http.get('/v1/admin/outreach').set(as(adminT)).expect(200)).body;
+    expect(list.length).toBeGreaterThanOrEqual(15);
+    expect(list[0].priority).toBe('High');
+    const tpl = (await http.get('/v1/admin/outreach/templates/all').set(as(adminT)).expect(200)).body;
+    expect(tpl[0].body).toContain('{company}');
+    const esewa = list.find((p: { company: string }) => p.company === 'eSewa');
+    // No email address yet, and email not set up
+    await http.post(`/v1/admin/outreach/${esewa.id}/email`).set(as(adminT)).send({ subject: 'Hello', body: 'Namaste, a short note.' }).expect(400);
+    await http.patch(`/v1/admin/outreach/${esewa.id}`).set(as(adminT)).send({ email: 'marketing@example.com', contactName: 'Marketing team', nextDate: '2026-12-30' }).expect(200);
+    const off = await http.post(`/v1/admin/outreach/${esewa.id}/email`).set(as(adminT)).send({ subject: 'Hello', body: 'Namaste, a short note.' }).expect(400);
+    expect(off.body.message).toMatch(/not set up/);
+    // With email set up
+    const mailer = app.get(MailerService);
+    jest.spyOn(mailer, 'ready', 'get').mockReturnValue(true);
+    const sent = jest.spyOn(mailer, 'send').mockResolvedValue('id-1');
+    await http.post(`/v1/admin/outreach/${esewa.id}/email`).set(as(adminT)).send({ subject: 'Reach shoppers on Xaritoo', body: 'Namaste Marketing team, could we talk this week?' }).expect(201);
+    expect(sent.mock.calls[0][0]).toBe('marketing@example.com');
+    expect(sent.mock.calls[0][2]).toMatch(/reply "stop"/);
+    const after = (await http.get('/v1/admin/outreach?view=contacted').set(as(adminT)).expect(200)).body;
+    expect(after.find((p: { id: number }) => p.id === esewa.id).lastContact.channel).toBe('email');
+    await http.post(`/v1/admin/outreach/${esewa.id}/log`).set(as(adminT)).send({ channel: 'call', body: 'Spoke to the team, sending rate card' }).expect(201);
+    const log = (await http.get(`/v1/admin/outreach/${esewa.id}/log`).set(as(adminT)).expect(200)).body;
+    expect(log.map((l: { channel: string; result: string }) => `${l.channel}:${l.result}`)).toEqual(['call:logged', 'email:sent']);
+    await http.patch(`/v1/admin/outreach/${esewa.id}`).set(as(adminT)).send({ status: 'do_not_contact' }).expect(200);
+    const blocked = await http.post(`/v1/admin/outreach/${esewa.id}/email`).set(as(adminT)).send({ subject: 'Again', body: 'Namaste, one more note.' }).expect(400);
+    expect(blocked.body.message).toMatch(/asked not to be contacted/);
+    // Daily limit
+    await pool.query(`INSERT INTO outreach_log (prospect_id, channel, result) SELECT $1, 'email', 'sent' FROM generate_series(1, 40)`, [esewa.id]);
+    await http.patch(`/v1/admin/outreach/${esewa.id}`).set(as(adminT)).send({ status: 'contacted' }).expect(200);
+    const limit = await http.post(`/v1/admin/outreach/${esewa.id}/email`).set(as(adminT)).send({ subject: 'Again', body: 'Namaste, one more note.' }).expect(400);
+    expect(limit.body.message).toMatch(/limit/);
+    jest.restoreAllMocks();
   });
 });

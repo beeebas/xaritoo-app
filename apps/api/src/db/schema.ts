@@ -3,6 +3,7 @@
  * All money is stored as integer minor units (paisa for NPR) to avoid rounding errors.
  */
 import {
+  date,
   pgTable, pgEnum, serial, integer, bigint, text, varchar, boolean, timestamp,
   jsonb, doublePrecision, uniqueIndex, index,
 } from 'drizzle-orm/pg-core';
@@ -378,6 +379,50 @@ export const coupons = pgTable('coupons', {
   /** Shown on the Deals page so customers can find and copy it. */
   showPublic: boolean('show_public').notNull().default(false),
   title: text('title'),
+});
+
+/** Companies the Xaritoo team is approaching about advertising or selling on Xaritoo. */
+export const prospects = pgTable('prospects', {
+  id: serial('id').primaryKey(),
+  company: text('company').notNull(),
+  sector: text('sector'),
+  contactName: text('contact_name'),
+  email: text('email'),
+  phone: text('phone'),
+  website: text('website'),
+  placement: text('placement'),
+  priority: varchar('priority', { length: 8 }).notNull().default('Medium'),
+  /** new, contacted, replied, meeting, won, lost, do_not_contact */
+  status: varchar('status', { length: 16 }).notNull().default('new'),
+  nextStep: text('next_step'),
+  nextDate: date('next_date'),
+  notes: text('notes'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Every email, WhatsApp message, call or note sent to a prospect. */
+export const outreachLog = pgTable('outreach_log', {
+  id: serial('id').primaryKey(),
+  prospectId: integer('prospect_id').notNull().references(() => prospects.id, { onDelete: 'cascade' }),
+  /** email, whatsapp, call, note */
+  channel: varchar('channel', { length: 10 }).notNull(),
+  subject: text('subject'),
+  body: text('body'),
+  /** sent, failed, logged */
+  result: varchar('result', { length: 10 }).notNull().default('logged'),
+  error: text('error'),
+  byUserId: integer('by_user_id').references(() => users.id),
+  createdAt: createdAt(),
+});
+
+export const outreachTemplates = pgTable('outreach_templates', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  channel: varchar('channel', { length: 10 }).notNull().default('email'),
+  subject: text('subject'),
+  body: text('body').notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
 });
 
 /** Businesses asking to advertise on Xaritoo, from the public Advertise page. */

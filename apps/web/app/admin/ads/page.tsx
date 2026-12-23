@@ -40,6 +40,12 @@ function ReqCard({ r, reload }: { r: Req; reload: () => void }) {
         <input className="input min-w-[220px] flex-1 py-2" placeholder="Note, like Called, sending rate card" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn-ghost" disabled={a.busy || note === (r.note ?? '')} onClick={() => save({ note })}>Save note</button>
         {Object.keys(STATUS).filter((s) => s !== r.status).map((s) => <button key={s} className="btn-ghost" disabled={a.busy} onClick={() => save({ status: s })}>Mark {STATUS[s].label.toLowerCase()}</button>)}
+        <button className="btn-ghost" disabled={a.busy} onClick={() => a.run(async () => {
+          await api('/admin/outreach', { body: { company: r.company, contactName: r.contactName, phone: r.phone, email: r.email || undefined, website: r.website || undefined,
+            placement: PLACEMENT_NAME[r.placements[0]] ?? undefined, priority: 'High', status: 'replied', nextStep: 'Call with a quote', nextDate: new Date().toISOString().slice(0, 10),
+            notes: [r.budget && `Budget: ${r.budget}`, r.message].filter(Boolean).join('\n') || undefined } });
+          await api(`/admin/ad-requests/${r.id}`, { method: 'PATCH', body: { status: 'contacted', note: note || 'Added to Outreach' } }); reload();
+        }, 'Added to Outreach')}>Add to Outreach</button>
       </div>
       <ErrorNote error={a.error} />
     </li>
