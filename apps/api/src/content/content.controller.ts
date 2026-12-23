@@ -6,12 +6,12 @@ import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsLatitude, IsLongitude, IsOptional, IsString, Matches, Max, MaxLength,
-  Min, ValidateNested,
+  Min, MinLength, IsEmail, ValidateNested,
 } from 'class-validator';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { Public, Roles } from '../common/auth';
 import { DB, Database } from '../db/db.module';
-import { coupons, itemReviews, items, modules, promotions, stores, users } from '../db/schema';
+import { adRequests, coupons, itemReviews, items, modules, promotions, stores, users, zones } from '../db/schema';
 import { HOME_LAYOUT_VERSION, HomeLayout, SECTION_KINDS, SectionKind, SettingsService } from '../settings/settings.service';
 import { ZonesService } from '../zones/zones.service';
 
@@ -39,6 +39,24 @@ class PromotionDto {
   @IsOptional() @IsInt() sortOrder?: number;
 }
 class PromotionUpdateDto extends PartialType(PromotionDto) {}
+
+export const AD_PRODUCTS = ['home-banner', 'side-tiles', 'sponsored-store', 'service-spotlight', 'wide-strip'] as const;
+class AdRequestDto {
+  @IsString() @MinLength(2) @MaxLength(120) company: string;
+  @IsString() @MinLength(2) @MaxLength(80) contactName: string;
+  @Matches(/^\+?[0-9 -]{7,16}$/, { message: 'Enter a phone number like 98XXXXXXXX' }) phone: string;
+  @IsOptional() @IsEmail({}, { message: 'Enter a valid email' }) @MaxLength(120) email?: string;
+  @IsOptional() @IsString() @MaxLength(200) website?: string;
+  @IsArray() @ArrayMaxSize(5) @IsIn(AD_PRODUCTS, { each: true }) placements: string[];
+  @IsOptional() @IsString() @MaxLength(40) budget?: string;
+  @IsOptional() @IsString() @MaxLength(1000) message?: string;
+  /** Hidden field; people leave it empty, bots fill it. */
+  @IsOptional() @IsString() @MaxLength(200) site?: string;
+}
+class AdRequestUpdateDto {
+  @IsOptional() @IsIn(['new', 'contacted', 'won', 'lost']) status?: string;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
 
 class SectionDto {
   @IsString() @Matches(/^[a-z0-9-]{1,30}$/) id: string;
@@ -305,5 +323,40 @@ export class ContentController {
     const [p] = await this.db.delete(promotions).where(eq(promotions.id, id)).returning({ id: promotions.id });
     if (!p) throw new NotFoundException();
     return { ok: true };
+  }
+
+  /** Public: a business asks to advertise. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('ad-requests')
+  async requestAds(@Body() dto: AdRequestDto) {
+    if (dto.site) return { ok: true }; // filled by a bot
+    const { site: _s, ...rest } = dto;
+    await this.db.insert(adRequests).values({ ...rest, email: rest.email || null, website: rest.website || null });
+    return { ok: true };
+  }
+
+  /** Public: real numbers for the Advertise page. */
+  @Public()
+  @Get('advertise/reach')
+  async reach() {
+    const [{ storesN }] = await this.db.select({ storesN: sql<number>`count(*)::int` }).from(stores).where(and(eq(stores.status, 'approved'), eq(stores.isDemo, false)));
+    const [{ citiesN }] = await this.db.select({ citiesN: sql<number>`count(*)::int` }).from(zones).where(eq(zones.active, true));
+    const [{ servicesN }] = await this.db.select({ servicesN: sql<number>`count(*)::int` }).from(modules).where(eq(modules.active, true));
+    return { stores: storesN, cities: citiesN, services: servicesN };
+  }
+
+  @Roles('admin')
+  @Get('admin/ad-requests')
+  listAdRequests() {
+    return this.db.select().from(adRequests).orderBy(desc(adRequests.id)).limit(300);
+  }
+
+  @Roles('admin')
+  @Patch('admin/ad-requests/:id')
+  async updateAdRequest(@Param('id', ParseIntPipe) id: number, @Body() dto: AdRequestUpdateDto) {
+    const [row] = await this.db.update(adRequests).set(dto).where(eq(adRequests.id, id)).returning();
+    if (!row) throw new NotFoundException('Request not found');
+    return row;
   }
 }

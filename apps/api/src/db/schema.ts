@@ -380,6 +380,23 @@ export const coupons = pgTable('coupons', {
   title: text('title'),
 });
 
+/** Businesses asking to advertise on Xaritoo, from the public Advertise page. */
+export const adRequests = pgTable('ad_requests', {
+  id: serial('id').primaryKey(),
+  company: text('company').notNull(),
+  contactName: text('contact_name').notNull(),
+  phone: text('phone').notNull(),
+  email: text('email'),
+  website: text('website'),
+  placements: jsonb('placements').$type<string[]>().notNull().default([]),
+  budget: text('budget'),
+  message: text('message'),
+  /** new, contacted, won, lost */
+  status: varchar('status', { length: 12 }).notNull().default('new'),
+  note: text('note'),
+  createdAt: createdAt(),
+});
+
 /**
  * Banners and paid placements the owner manages from admin.
  * hero: home carousel. side: the two tiles beside it. strip: wide banner lower on the home page.

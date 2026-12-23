@@ -761,4 +761,18 @@ describe('Phase 1 flows', () => {
     expect(Number((await pool.query("SELECT count(*) n FROM stores WHERE is_demo AND status = 'approved'")).rows[0].n)).toBe(0);
     expect(await launch.retireSamples()).toBeNull();
   });
+
+  it('businesses can ask to advertise; admin sees and tracks the requests', async () => {
+    await http.post('/v1/ad-requests').send({ company: 'Himal Tea', contactName: 'Sita', phone: 'abc', placements: ['home-banner'] }).expect(400);
+    await http.post('/v1/ad-requests').send({ company: 'Himal Tea', contactName: 'Sita', phone: '9801234567', placements: ['billboard'] }).expect(400);
+    await http.post('/v1/ad-requests').send({ company: 'Himal Tea', contactName: 'Sita Rai', phone: '9801234567', email: 'sita@himaltea.com', placements: ['home-banner', 'sponsored-store'], budget: 'Rs 25,000 to 50,000', message: 'Winter campaign' }).expect(201);
+    await http.post('/v1/ad-requests').send({ company: 'Spam Co', contactName: 'Bot', phone: '9800000000', placements: [], site: 'http://x' }).expect(201);
+    await http.get('/v1/admin/ad-requests').set(as(customerT)).expect(403);
+    const list = (await http.get('/v1/admin/ad-requests').set(as(adminT)).expect(200)).body;
+    expect(list.map((r: { company: string }) => r.company)).toEqual(['Himal Tea']);
+    const upd = await http.patch(`/v1/admin/ad-requests/${list[0].id}`).set(as(adminT)).send({ status: 'contacted', note: 'Called, sending rate card' }).expect(200);
+    expect(upd.body.status).toBe('contacted');
+    const reach = (await http.get('/v1/advertise/reach').expect(200)).body;
+    expect(reach.cities).toBeGreaterThan(0);
+  });
 });

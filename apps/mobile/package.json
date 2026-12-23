@@ -1,0 +1,22 @@
+{
+  "name": "xaritoo-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Xaritoo Android and iOS apps: the xaritoo.com experience in a native shell",
+  "scripts": {
+    "sync": "cap sync",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#FA812F' --splashBackgroundColor '#10284A'"
+  },
+  "dependencies": {
+    "@capacitor/android": "~8.7.2",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "~8.7.2",
+    "@capacitor/ios": "~8.7.2",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "~8.7.2"
+  }
+}

@@ -34,7 +34,7 @@ const COLS: { title: string; links: { label: string; href: string | null }[] }[]
     links: [
       { label: 'Sell on Xaritoo', href: '/vendor' },
       { label: 'Become a rider', href: '/rider' },
-      { label: 'Advertise with us', href: '/contact' },
+      { label: 'Advertise with us', href: '/advertise' },
     ],
   },
 ];
