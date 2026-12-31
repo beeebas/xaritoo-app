@@ -1,3 +1,4 @@
+import { clientIp } from '../common/client-ip';
 import { CallHandler, ExecutionContext, Inject, Injectable, NestInterceptor } from '@nestjs/common';
 import { Observable, tap } from 'rxjs';
 import { DB, Database } from '../db/db.module';
@@ -22,7 +23,7 @@ export class AuditInterceptor implements NestInterceptor {
       this.db.insert(auditLogs).values({
         actorId: req.user.id, actorRole: req.user.role, action: req.method,
         path: String(req.originalUrl ?? req.url).split('?')[0].slice(0, 300), status, fields: body,
-        ip: String(req.headers['x-forwarded-for'] ?? req.ip ?? '').split(',')[0].trim().slice(0, 64) || null,
+        ip: clientIp(req).slice(0, 64) || null,
       }).catch(() => undefined);
     };
     return next.handle().pipe(tap({ next: () => write(res.statusCode ?? 200), error: (e) => write(e?.status ?? 500) }));

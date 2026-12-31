@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { IconBike, IconHeart, IconShield, IconWallet, Logo } from '@/components/icons';
 import { api, setTokens } from '@/lib/api';
+import { inApp } from '@/lib/native';
 
 type AuthResult = { accessToken: string; refreshToken: string; role: string };
 
@@ -27,9 +28,19 @@ type Gsi = {
   };
 };
 
-let configPromise: Promise<string | null> | null = null;
-const googleClientId = () =>
-  (configPromise ??= api<{ googleClientId: string | null }>('/auth/config').then((c) => c.googleClientId).catch(() => null));
+export type AuthConfig = { googleClientId: string | null; phone: boolean; passwordReset: boolean };
+let configPromise: Promise<AuthConfig | null> | null = null;
+const authConfig = () => (configPromise ??= api<AuthConfig>('/auth/config').catch(() => { configPromise = null; return null; }));
+
+/** Which ways of signing in are set up on the server. Null while loading or if it cannot be read. */
+export function useAuthConfig() {
+  const [c, setC] = useState<AuthConfig | null>(null);
+  useEffect(() => { let on = true; authConfig().then((v) => { if (on) setC(v); }); return () => { on = false; }; }, []);
+  return c;
+}
+
+// Google refuses to sign people in inside an app's web view, so the button stays on the website only.
+const googleClientId = async () => (inApp() ? null : (await authConfig())?.googleClientId ?? null);
 
 let scriptPromise: Promise<Gsi | null> | null = null;
 function loadGsi(): Promise<Gsi | null> {

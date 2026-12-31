@@ -11,9 +11,13 @@ import { runMigrations } from './db/migrate';
 import { seed } from './db/seed';
 
 export function configureApp(app: INestApplication) {
+  // One proxy (Coolify's) stands in front, so req.ip is the address that reached it.
+  app.getHttpAdapter().getInstance().set?.('trust proxy', 1);
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: false }));
-  app.enableCors({ origin: (process.env.CORS_ORIGINS ?? '*').split(','), credentials: true });
+  // '*' only means every site when it is passed on its own, not inside a list.
+  const origins = (process.env.CORS_ORIGINS || '*').split(',').map((o) => o.trim());
+  app.enableCors({ origin: origins.includes('*') ? '*' : origins, credentials: !origins.includes('*') });
   app.enableShutdownHooks();
   return app;
 }

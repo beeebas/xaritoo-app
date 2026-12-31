@@ -1,9 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket, MessageBody, OnGatewayConnection, SubscribeMessage, WebSocketGateway, WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { eq } from 'drizzle-orm';
+import { DB, Database } from '../db/db.module';
+import { orders, riders, stores } from '../db/schema';
 
 /**
  * Socket.io gateway for live order status and rider tracking.
@@ -18,7 +21,7 @@ export class RealtimeGateway implements OnGatewayConnection {
   @WebSocketServer() server: Server;
   private readonly log = new Logger(RealtimeGateway.name);
 
-  constructor(private readonly jwt: JwtService) {}
+  constructor(private readonly jwt: JwtService, @Inject(DB) private readonly db: Database) {}
 
   handleConnection(client: Socket) {
     try {
@@ -31,16 +34,30 @@ export class RealtimeGateway implements OnGatewayConnection {
     }
   }
 
+  /** Only the customer, the store's owner, the order's rider and admins may follow an order: it carries the rider's live position. */
   @SubscribeMessage('order.watch')
-  watchOrder(@ConnectedSocket() client: Socket, @MessageBody() orderId: number) {
-    // Access is checked by the REST API before the client knows the order id; ids alone reveal status only.
+  async watchOrder(@ConnectedSocket() client: Socket, @MessageBody() orderId: number) {
+    if (!(await this.mayWatchOrder(client.data.user, Number(orderId)))) return { ok: false };
     client.join(`order:${Number(orderId)}`);
     return { ok: true };
   }
 
+  async mayWatchOrder(user: { id: number; role: string } | undefined, orderId: number) {
+    if (!user || !Number.isSafeInteger(orderId)) return false;
+    if (user.role === 'admin') return true;
+    const [o] = await this.db.select({ customer: orders.customerId, owner: stores.ownerId, rider: riders.userId }).from(orders)
+      .leftJoin(stores, eq(stores.id, orders.storeId)).leftJoin(riders, eq(riders.id, orders.riderId)).where(eq(orders.id, orderId));
+    return !!o && [o.customer, o.owner, o.rider].includes(user.id);
+  }
+
   @SubscribeMessage('store.watch')
-  watchStore(@ConnectedSocket() client: Socket, @MessageBody() storeId: number) {
-    if (!['vendor', 'admin'].includes(client.data.user?.role)) return { ok: false };
+  async watchStore(@ConnectedSocket() client: Socket, @MessageBody() storeId: number) {
+    const user = client.data.user as { id: number; role: string } | undefined;
+    if (!user || !Number.isSafeInteger(Number(storeId))) return { ok: false };
+    if (user.role !== 'admin') {
+      const [st] = await this.db.select({ owner: stores.ownerId }).from(stores).where(eq(stores.id, Number(storeId)));
+      if (st?.owner !== user.id) return { ok: false };
+    }
     client.join(`store:${Number(storeId)}`);
     return { ok: true };
   }
@@ -70,7 +87,7 @@ export class RealtimeService {
     if (riderUserId) this.emit(`user:${riderUserId}`, 'order.updated', data);
   }
 
-  /** Signals a new chat message. The text is never sent here: order rooms are not access-checked, so clients fetch it over the API. */
+  /** Signals a new chat message. The text is not sent here; clients fetch it over the API. */
   orderMessage(order: { id: number; customerId: number; storeId: number | null }, msg: { id: number }, riderUserId?: number) {
     const data = { orderId: order.id, messageId: msg.id };
     this.emit(`order:${order.id}`, 'order.message', data);

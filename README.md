@@ -9,18 +9,20 @@ Full requirements live in the BRD and SRS document. This repo follows its phases
 | Part | Tech |
 | --- | --- |
 | API | NestJS 11, TypeScript, Drizzle ORM, PostgreSQL 16, Socket.io |
-| Customer website and admin panel | Next.js (Stage 2) |
-| Mobile apps (customer, vendor, rider) | React Native with Expo (Stage 3) |
+| Customer website and admin panel | Next.js 15 |
+| Mobile app (customer, vendor, rider) | Capacitor, showing xaritoo.com |
 | Hosting | Docker on your VPS, managed by Coolify |
 
 ## Build status
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| 1 | API core for Phase 0 and 1: login, countries, zones, modules, stores, menus, cart pricing, coupons, orders, parcel, riders, dispatch, live tracking, wallet, eSewa, Khalti, ledger, admin | Done, 10 end-to-end flows passing |
-| 2 | Customer website and admin panel (Next.js) | Next |
-| 3 | Customer, vendor and rider apps (React Native) | Planned |
-| 4 | Push notifications (Firebase), image upload, store hours, reports, pilot in 3 zones | Planned |
+| 1 | API core for Phase 0 and 1: login, countries, zones, modules, stores, menus, cart pricing, coupons, orders, parcel, riders, dispatch, live tracking, wallet, eSewa, Khalti, ledger, admin | Done, end-to-end tests passing |
+| 2 | Customer website and admin panel (Next.js) | Live at xaritoo.com |
+| 3 | Android and iOS apps (Capacitor shell around the website) | Android builds; store accounts and signing keys needed |
+| 4 | Push notifications (Firebase), store hours, more reports | Planned |
+
+Open **Admin > Launch checklist** to see what is still missing on the live server.
 
 ## What Stage 1 does
 

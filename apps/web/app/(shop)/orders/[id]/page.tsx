@@ -12,6 +12,7 @@ import { startPayment } from '@/lib/pay';
 import OrderAgain from '@/components/OrderAgain';
 import Cover from '@/components/Cover';
 import OrderChat from '@/components/OrderChat';
+import PayButtons from '@/components/PayButtons';
 import { IconBox } from '@/components/icons';
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false });
@@ -135,11 +136,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         <div className="card space-y-3 empty:hidden">
           {data.cancelReason && <p className="text-sm text-stone-600">Reason: {data.cancelReason}. {data.paymentStatus === 'refunded' && 'Your money is back in your wallet.'}</p>}
           {data.status === 'pending_payment' && (
-            <div className="flex gap-2">
-              {(['esewa', 'khalti'] as const).map((g) => (
-                <button key={g} className="btn-primary" disabled={a.busy} onClick={() => a.run(() => startPayment({ purpose: 'order', gateway: g, orderId: data.id }))}>Pay with {g === 'esewa' ? 'eSewa' : 'Khalti'}</button>
-              ))}
-            </div>
+            <PayButtons prefix="Pay with " disabled={a.busy} none="Online payment is off right now. Cancel this order and choose cash on delivery." onPick={(gateway) => a.run(() => startPayment({ purpose: 'order', gateway, orderId: data.id }))} />
           )}
           {!active && data.type === 'goods' && <div><OrderAgain orderId={data.id} /></div>}
           {data.rider && (

@@ -26,7 +26,7 @@
     "class-validator": "^0.15.1",
     "drizzle-orm": "^0.45.4",
     "google-auth-library": "^9.15.1",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

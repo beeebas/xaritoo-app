@@ -19,6 +19,8 @@ export default function AccountPage() {
   const [password, setPassword] = useState('');
   const profile = useAction();
   const pw = useAction();
+  const del = useAction();
+  const [confirm, setConfirm] = useState('');
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
@@ -132,6 +134,17 @@ export default function AccountPage() {
         ))}
       </section>
       <button className="w-full rounded-2xl border border-line bg-white px-5 py-4 text-left font-semibold text-crimson hover:bg-bg" onClick={() => { setTokens(null); router.replace('/'); }}>Log out</button>
+      {me.role === 'customer' && (
+        <details className="rounded-2xl border border-line bg-white p-5">
+          <summary className="cursor-pointer text-sm font-semibold text-slate">Delete account</summary>
+          <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); del.run(async () => { await api('/me', { method: 'DELETE' }); setTokens(null); window.location.replace('/'); }); }}>
+            <p className="text-sm text-slate">Your name, email, mobile number and saved addresses are erased and you cannot log in again. This cannot be undone. <Link className="underline" href="/delete-account">What we keep</Link></p>
+            <Field label="Type DELETE to confirm"><input className="input" autoComplete="off" autoCapitalize="characters" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+            <ErrorNote error={del.error} />
+            <button className="btn-danger" disabled={del.busy || confirm.trim().toUpperCase() !== 'DELETE'}>{del.busy ? 'Deleting…' : 'Delete my account'}</button>
+          </form>
+        </details>
+      )}
     </div>
   );
 }

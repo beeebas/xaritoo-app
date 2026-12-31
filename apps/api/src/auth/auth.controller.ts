@@ -24,6 +24,14 @@ class EmailLoginDto {
   @IsEmail({}, { message: 'Enter a valid email' }) @MaxLength(120) email: string;
   @IsString() @MaxLength(72) password: string;
 }
+class ForgotDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsEmail({}, { message: 'Enter a valid email' }) @MaxLength(120) email: string;
+}
+class ResetDto {
+  @IsString() @Length(64, 64, { message: 'This link is not complete. Open it from the email again.' }) token: string;
+  @IsString() @MinLength(8, { message: 'Password needs at least 8 characters' }) @MaxLength(72) password: string;
+}
 class GoogleDto {
   @IsString() @MaxLength(4096) credential: string;
 }
@@ -70,6 +78,18 @@ export class AuthController {
   @Post('google')
   google(@Body() dto: GoogleDto) {
     return this.auth.google(dto.credential);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('password/forgot')
+  forgot(@Body() dto: ForgotDto) {
+    return this.auth.forgotPassword(dto.email);
+  }
+
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  @Post('password/reset')
+  reset(@Body() dto: ResetDto) {
+    return this.auth.resetPassword(dto.token, dto.password);
   }
 
   @Post('refresh')

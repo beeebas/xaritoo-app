@@ -92,6 +92,13 @@
       "when": 1798500000000,
       "tag": "0012_outreach",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0013_password_resets",
+      "breakpoints": true
     }
   ]
 }

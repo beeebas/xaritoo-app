@@ -814,4 +814,154 @@ describe('Phase 1 flows', () => {
     expect(limit.body.message).toMatch(/limit/);
     jest.restoreAllMocks();
   });
+
+  it('live order updates reach only the people on that order', async () => {
+    const { RealtimeGateway } = await import('../src/realtime/realtime.gateway');
+    const gw = app.get(RealtimeGateway);
+    const row = (await pool.query(`SELECT o.id, o.customer_id, s.owner_id, r.user_id FROM orders o JOIN stores s ON s.id = o.store_id JOIN riders r ON r.id = o.rider_id LIMIT 1`)).rows[0];
+    for (const id of [row.customer_id, row.owner_id, row.user_id]) expect(await gw.mayWatchOrder({ id, role: 'customer' }, row.id)).toBe(true);
+    expect(await gw.mayWatchOrder({ id: 999999, role: 'vendor' }, row.id)).toBe(false);
+    expect(await gw.mayWatchOrder({ id: 999999, role: 'admin' }, row.id)).toBe(true);
+    const join = jest.fn();
+    expect(await gw.watchStore({ data: { user: { id: 999999, role: 'vendor' } }, join } as never, storeId)).toEqual({ ok: false });
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('rate limits count each visitor, not the proxy in front, and cannot be dodged with fake headers', async () => {
+    const { clientIp } = await import('../src/common/client-ip');
+    expect(clientIp({ ip: '::ffff:172.68.1.1', headers: { 'cf-connecting-ip': '27.34.1.1' } })).toBe('27.34.1.1');
+    expect(clientIp({ ip: '27.34.1.2', headers: { 'cf-connecting-ip': '1.1.1.1' } })).toBe('27.34.1.2');
+    const hit = (ip: string, extra = {}) => http.post('/v1/auth/login').set({ 'X-Forwarded-For': ip, ...extra }).send({ email: 'x@example.com', password: 'wrongpass' });
+    for (let i = 0; i < 8; i++) await hit('27.34.9.9').expect(401);
+    await hit('27.34.9.9').expect(429);
+    await hit('27.34.9.9', { 'CF-Connecting-IP': '9.9.9.9' }).expect(429);
+    await hit('5.5.5.5, 27.34.9.9').expect(429);
+    await hit('27.34.9.10').expect(401); // a neighbour is not affected
+  });
+
+  it('forgotten password: one-time emailed link, no account leaks, other devices signed out', async () => {
+    await http.post('/v1/auth/password/forgot').send({ email: 'gita@example.com' }).expect(503); // email not set up
+    const mailer = app.get(MailerService);
+    jest.spyOn(mailer, 'ready', 'get').mockReturnValue(true);
+    const send = jest.spyOn(mailer, 'send').mockResolvedValue('id');
+    expect((await http.get('/v1/auth/config').expect(200)).body.passwordReset).toBe(true);
+
+    const reg = await http.post('/v1/auth/register').set('X-Forwarded-For', '27.34.8.8').send({ name: 'Gita', email: 'gita@example.com', password: 'oldpass12' }).expect(201);
+    const unknown = await http.post('/v1/auth/password/forgot').send({ email: 'nobody@example.com' }).expect(201);
+    expect(send).not.toHaveBeenCalled();
+    const known = await http.post('/v1/auth/password/forgot').send({ email: ' Gita@Example.com' }).expect(201);
+    expect(known.body).toEqual(unknown.body);
+    const token = /token=([0-9a-f]{64})/.exec(send.mock.calls[0][2])![1];
+    expect((await pool.query('SELECT token_hash FROM password_resets')).rows[0].token_hash).not.toBe(token);
+
+    await http.post('/v1/auth/password/reset').send({ token, password: 'short' }).expect(400);
+    const done = await http.post('/v1/auth/password/reset').send({ token, password: 'brandnew1' }).expect(201);
+    expect(done.body.accessToken).toBeTruthy();
+    await http.post('/v1/auth/password/reset').send({ token, password: 'brandnew2' }).expect(400); // used
+    await http.post('/v1/auth/login').set('X-Forwarded-For', '27.34.8.8').send({ email: 'gita@example.com', password: 'oldpass12' }).expect(401);
+    await http.post('/v1/auth/login').set('X-Forwarded-For', '27.34.8.8').send({ email: 'gita@example.com', password: 'brandnew1' }).expect(201);
+    await http.post('/v1/auth/refresh').send({ refreshToken: reg.body.refreshToken }).expect(401);
+
+    // A phone account that only typed an email never gets a link sent to that inbox.
+    const phoneUser = await login('+9779811110077');
+    await http.patch('/v1/me').set(as(phoneUser)).send({ email: 'typed@example.com' }).expect(200);
+    send.mockClear();
+    await http.post('/v1/auth/password/forgot').send({ email: 'typed@example.com' }).expect(201);
+    expect(send).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  it('customers can delete their account; stores, open orders and wallet money block it', async () => {
+    const t = await login('+9779811110088');
+    await http.patch('/v1/me').set(as(t)).send({ name: 'Maya', email: 'maya@example.com' }).expect(200);
+    const id = (await http.get('/v1/me').set(as(t)).expect(200)).body.id;
+    const o = await http.post('/v1/orders').set(as(t)).send({
+      storeId, drop: HOME, paymentMethod: 'cod', items: [{ itemId: momoId, quantity: 2, variation: 'Steam' }],
+    }).expect(201);
+    expect((await http.delete('/v1/me').set(as(t)).expect(400)).body.message).toMatch(/order in progress/);
+    await http.post(`/v1/orders/${o.body.id}/cancel`).set(as(t)).send({}).expect(201);
+    await pool.query('UPDATE users SET wallet_balance = 500 WHERE id=$1', [id]);
+    expect((await http.delete('/v1/me').set(as(t)).expect(400)).body.message).toMatch(/wallet/);
+    await pool.query('UPDATE users SET wallet_balance = 0 WHERE id=$1', [id]);
+    await http.delete('/v1/me').set(as(t)).expect(200);
+    const row = (await pool.query('SELECT name, email, phone, blocked FROM users WHERE id=$1', [id])).rows[0];
+    expect(row).toEqual({ name: 'Deleted account', email: null, phone: null, blocked: true });
+    const again = await http.post('/v1/auth/otp/request').send({ phone: '+9779811110088' }).expect(201); // number is free again
+    expect(again.body.phone).toBe('+9779811110088');
+    await http.delete('/v1/me').set(as(vendorT)).expect(400);
+    await http.delete('/v1/me').set(as(adminT)).expect(400);
+  });
+
+  it('online payments: abandoned orders free their stock, and late or unreturned payments are never lost', async () => {
+    const { OrdersService } = await import('../src/orders/orders.service');
+    const { PaymentsService } = await import('../src/payments/payments.service');
+    const orders = app.get(OrdersService), pay = app.get(PaymentsService);
+    const t = await login('+9779811110099');
+    await http.patch(`/v1/vendor/items/${cokeId}`).set(as(vendorT)).send({ stock: 10 }).expect(200);
+    const stock = async () => (await pool.query('SELECT stock FROM items WHERE id=$1', [cokeId])).rows[0].stock;
+    const place = async () => {
+      const o = await http.post('/v1/orders').set(as(t)).send({ storeId, drop: HOME, paymentMethod: 'esewa', items: [{ itemId: cokeId, quantity: 3 }] }).expect(201);
+      expect(o.body.status).toBe('pending_payment');
+      await http.post('/v1/payments/init').set(as(t)).send({ purpose: 'order', gateway: 'esewa', orderId: o.body.id }).expect(201);
+      return o.body as { id: number; total: number };
+    };
+    const age = async (id: number, minutes: number) => {
+      await pool.query(`UPDATE orders SET created_at = now() - $2 * interval '1 minute' WHERE id=$1`, [id, minutes]);
+      await pool.query(`UPDATE payments SET created_at = now() - $2 * interval '1 minute' WHERE order_id=$1`, [id, minutes]);
+    };
+    const status = async (id: number) => (await http.get(`/v1/orders/${id}`).set(as(t)).expect(200)).body;
+
+    // Paid, but the customer never came back to the site.
+    const a = await place();
+    await age(a.id, 20);
+    expect((await pay.reconcile()).settled).toBeGreaterThanOrEqual(1);
+    expect(await status(a.id)).toMatchObject({ status: 'placed', paymentStatus: 'paid' });
+    await orders.expireUnaccepted(8); // ordered 20 minutes ago, paid just now: the store still gets its time
+    expect((await status(a.id)).status).toBe('placed');
+
+    // Gateway down: wait. Then never paid: cancel and free the stock.
+    const before = await stock();
+    const b = await place();
+    expect(await stock()).toBe(before - 3);
+    await age(b.id, 40);
+    gatewayMock.esewaStatus.mockRejectedValueOnce(new Error('down'));
+    await orders.expireUnpaid(30, (await pay.reconcile()).unreachable);
+    expect((await status(b.id)).status).toBe('pending_payment');
+    gatewayMock.esewaStatus.mockResolvedValueOnce({ status: 'PENDING', ref: '' });
+    await orders.expireUnpaid(30, (await pay.reconcile()).unreachable);
+    expect((await status(b.id)).status).toBe('cancelled');
+    expect(await stock()).toBe(before);
+
+    // The payment lands after the order was closed: it goes to the wallet, once.
+    await pay.reconcile();
+    await pay.reconcile();
+    expect((await status(b.id))).toMatchObject({ status: 'cancelled', paymentStatus: 'refunded' });
+    expect((await http.get('/v1/me/wallet').set(as(t)).expect(200)).body.balance).toBe(b.total);
+    expect(await sumLedger()).toBe(0);
+  });
+
+  it('test-mode gateways are hidden on the live server, and the launch checklist is honest', async () => {
+    const env = process.env.NODE_ENV;
+    const methods = async () => (await http.get('/v1/settings/public').expect(200)).body.paymentMethods;
+    expect(await methods()).toContain('esewa');
+    try {
+      process.env.NODE_ENV = 'production';
+      expect(await methods()).not.toContain('esewa');
+      await http.post('/v1/payments/init').set(as(customerT)).send({ purpose: 'wallet_topup', gateway: 'esewa', amount: 100000 }).expect(400);
+      await http.put('/v1/admin/settings/payments').set(as(adminT)).send({ esewa: { live: true, productCode: 'NP-REAL', secret: 'real' } }).expect(200);
+      expect(await methods()).toContain('esewa');
+    } finally { process.env.NODE_ENV = env; }
+
+    await http.get('/v1/admin/readiness').set(as(customerT)).expect(403);
+    const read = async () => {
+      const r = (await http.get('/v1/admin/readiness').set(as(adminT)).expect(200)).body;
+      return { ready: r.ready, ok: Object.fromEntries(r.checks.map((c: { key: string; ok: boolean }) => [c.key, c.ok])) };
+    };
+    expect((await read()).ok).toMatchObject({ support: false, otp_echo: true, riders: false });
+    expect((await read()).ready).toBe(false);
+    await http.put('/v1/admin/settings/business').set(as(adminT)).send({ supportPhone: '+9779800000000' }).expect(200);
+    await http.put('/v1/admin/settings/app').set(as(adminT)).send({ otpDevEcho: true }).expect(200);
+    expect((await read()).ok).toMatchObject({ support: true, otp_echo: false });
+    await http.put('/v1/admin/settings/app').set(as(adminT)).send({ otpDevEcho: false }).expect(200);
+  });
 });

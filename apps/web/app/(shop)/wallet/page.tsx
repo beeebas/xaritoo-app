@@ -5,6 +5,7 @@ import { ErrorNote, PageTitle, Spinner, useAction, LoginRequired } from '@/compo
 import { useMe, useApi } from '@/lib/hooks';
 import { dateTime, money, toPaisa } from '@/lib/format';
 import { startPayment } from '@/lib/pay';
+import PayButtons from '@/components/PayButtons';
 
 type Wallet = { balance: number; history: { id: number; amount: number; memo: string; createdAt: string }[] };
 
@@ -13,7 +14,7 @@ export default function WalletPage() {
   const { data, error } = useApi<Wallet>(me ? '/me/wallet' : null, [me?.id]);
   const [amount, setAmount] = useState('500');
   const a = useAction();
-  if (!loading && !me) return <LoginRequired title="Wallet" text="Log in to see your balance, add money with eSewa or Khalti, and pay in one tap." next="/wallet" />;
+  if (!loading && !me) return <LoginRequired title="Wallet" text="Log in to see your balance and refunds, and pay in one tap." next="/wallet" />;
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Spinner />;
   return (
@@ -24,10 +25,7 @@ export default function WalletPage() {
         <b>Add money</b>
         <div className="grid grid-cols-4 gap-2">{['200', '500', '1000', '2000'].map((v) => <button key={v} className={`${amount === v ? 'btn-primary' : 'btn-ghost'} px-2`} onClick={() => setAmount(v)}>Rs {v}</button>)}</div>
         <input className="input" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <div className="flex gap-2">
-          <button className="btn-primary" disabled={a.busy} onClick={() => a.run(() => startPayment({ purpose: 'wallet_topup', gateway: 'esewa', amount: toPaisa(amount) }))}>eSewa</button>
-          <button className="btn-primary" disabled={a.busy} onClick={() => a.run(() => startPayment({ purpose: 'wallet_topup', gateway: 'khalti', amount: toPaisa(amount) }))}>Khalti</button>
-        </div>
+        <PayButtons disabled={a.busy || !(Number(amount) >= 10)} none="Adding money online opens soon. Refunds still arrive here." onPick={(gateway) => a.run(() => startPayment({ purpose: 'wallet_topup', gateway, amount: toPaisa(amount) }))} />
         <ErrorNote error={a.error} />
       </div>
       <div className="card">

@@ -10,10 +10,10 @@ export const metadata: Metadata = {
 
 export default function Privacy() {
   return (
-    <InfoPage title="Privacy policy" updated="22 December 2026">
+    <InfoPage title="Privacy policy" updated="1 January 2027">
       <H>What we collect</H>
       <ul>
-        <li>Your mobile number and name, to create your account and send order updates.</li>
+        <li>Your name and your email or mobile number, to create your account and send order updates.</li>
         <li>Delivery addresses you save. These stay on your device and are sent with each order you place.</li>
         <li>Your orders, payments and wallet history.</li>
         <li>For riders: vehicle and licence details, and location while online so we can offer nearby deliveries and show customers where their order is.</li>
@@ -29,7 +29,7 @@ export default function Privacy() {
       <H>Keeping it safe</H>
       <p>Data is stored on our own servers and only staff who need it can see it. Admin actions are logged.</p>
       <H>Your choices</H>
-      <p>You can remove saved addresses from checkout at any time. To get a copy of your data or delete your account, <Link href="/contact">contact us</Link> from your registered number.</p>
+      <p>You can remove saved addresses from checkout at any time. To get a copy of your data <Link href="/contact">contact us</Link> from your registered number or email. You can <Link href="/delete-account">delete your account</Link> yourself at any time.</p>
     </InfoPage>
   );
 }
