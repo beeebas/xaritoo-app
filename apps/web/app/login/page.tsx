@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import { ErrorNote, Field, useAction } from '@/components/ui';
-import { AuthCard, GoogleButton, OrLine, PasswordInput, useFinishLogin } from '@/components/auth';
+import { AuthCard, GoogleButton, OrLine, PasswordInput, useAuthConfig, useFinishLogin } from '@/components/auth';
 import { api } from '@/lib/api';
 
-function EmailLogin({ next }: { next: string }) {
+function EmailLogin({ next, canReset }: { next: string; canReset: boolean }) {
   const finish = useFinishLogin(next);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +24,9 @@ function EmailLogin({ next }: { next: string }) {
       </label>
       <ErrorNote error={a.error} />
       <button className="btn-primary w-full py-3 text-base" disabled={a.busy || !email || !password}>{a.busy ? 'Logging in…' : 'Log in'}</button>
-      <p className="text-xs text-slate">Forgot your password? Log in with Google or a mobile code, then set a new one in Account.</p>
+      {canReset
+        ? <p className="text-sm"><Link className="font-semibold text-brand-text hover:underline" href="/forgot-password">Forgot your password?</Link></p>
+        : <p className="text-xs text-slate">Forgot your password? <Link className="underline" href="/contact">Contact us</Link> and we will help.</p>}
     </form>
   );
 }
@@ -79,6 +81,10 @@ function LoginForm() {
   const [googleShown, setGoogleShown] = useState(false);
   const finish = useFinishLogin(next);
   const g = useAction();
+  const cfg = useAuthConfig();
+  // Hidden while SMS is not set up, since no code would arrive. Admins can always reach it.
+  const phoneOn = cfg?.phone !== false || next.startsWith('/admin');
+  const shown = phoneOn ? tab : 'email';
   const q = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
 
   return (
@@ -90,14 +96,14 @@ function LoginForm() {
       <GoogleButton text="signin_with" onShown={setGoogleShown} onCredential={(credential) => g.run(async () => finish(await api('/auth/google', { body: { credential } })))} />
       <ErrorNote error={g.error} />
       {googleShown && <OrLine />}
-      <div className="grid grid-cols-2 rounded-full bg-bg p-1 text-sm font-semibold" role="tablist">
+      {phoneOn && <div className="grid grid-cols-2 rounded-full bg-bg p-1 text-sm font-semibold" role="tablist">
         {(['email', 'phone'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={`rounded-full py-2 ${tab === t ? 'bg-white text-ink shadow-sm' : 'text-slate'}`} onClick={() => setTab(t)}>
             {t === 'email' ? 'Email' : 'Mobile code'}
           </button>
         ))}
-      </div>
-      {tab === 'email' ? <EmailLogin next={next} /> : <PhoneLogin next={next} />}
+      </div>}
+      {shown === 'email' ? <EmailLogin next={next} canReset={!!cfg?.passwordReset} /> : <PhoneLogin next={next} />}
       <p className="text-center text-xs text-slate">By continuing you agree to the <Link className="underline" href="/terms">terms</Link> and <Link className="underline" href="/privacy">privacy policy</Link>.</p>
     </AuthCard>
   );

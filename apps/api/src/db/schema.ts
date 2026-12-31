@@ -124,6 +124,16 @@ export const userPasswords = pgTable('user_passwords', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** One-time links for "Forgot password". Only a hash of the link's token is kept. */
+export const passwordResets = pgTable('password_resets', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index('password_resets_user_idx').on(t.userId)]);
+
 export const otps = pgTable('otps', {
   id: serial('id').primaryKey(),
   phone: varchar('phone', { length: 20 }).notNull(),

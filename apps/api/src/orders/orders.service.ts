@@ -1,7 +1,7 @@
 import {
   BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException,
 } from '@nestjs/common';
-import { and, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { DB, Database, Tx } from '../db/db.module';
 import {
   countries, coupons, items, modules, orderItems, orders, orderStatusLogs, parcelCategories,
@@ -309,9 +309,18 @@ export class OrdersService {
 
   /** Called by the payments module once eSewa or Khalti confirms payment. */
   async markPaid(tx: Tx, orderId: number, gateway: string) {
-    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId));
+    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
     if (!order) throw new NotFoundException('Order not found');
     if (order.paymentStatus === 'paid') return order;
+    if (['cancelled', 'rejected'].includes(order.status) || order.paymentStatus === 'refunded') {
+      // Paid after the order was closed: the money goes to the customer's wallet.
+      await this.ledger.post(tx, `${gateway} payment for closed order ${order.code}, moved to wallet`, [
+        { account: `gateway:${gateway}`, amount: -order.total },
+        { account: `wallet:${order.customerId}`, amount: order.total },
+      ], order.id);
+      const [closed] = await tx.update(orders).set({ paymentStatus: 'refunded', updatedAt: new Date() }).where(eq(orders.id, orderId)).returning();
+      return closed;
+    }
     await this.ledger.post(tx, `${gateway} payment for order ${order.code}`, [
       { account: `gateway:${gateway}`, amount: -order.total },
       { account: `order:${order.id}`, amount: order.total },
@@ -434,7 +443,7 @@ export class OrdersService {
 
   async customerCancel(userId: number, orderId: number, reason?: string) {
     const order = await this.db.transaction(async (tx) => {
-      const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.customerId, userId)));
+      const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.customerId, userId))).for('update');
       if (!order) throw new NotFoundException('Order not found');
       const cancellable: OrderStatus[] = order.type === 'parcel' ? ['pending_payment', 'placed'] : ['pending_payment', 'placed'];
       if (!cancellable.includes(order.status)) {
@@ -459,13 +468,40 @@ export class OrdersService {
     return order;
   }
 
+  /** Cancels orders whose online payment never came, which puts the held stock back on sale. */
+  async expireUnpaid(minutes: number, skip: Set<number> = new Set()) {
+    const cutoff = new Date(Date.now() - minutes * 60_000);
+    const giveUp = Date.now() - 120 * 60_000;
+    const stale = await this.db.select({ id: orders.id, createdAt: orders.createdAt }).from(orders)
+      .where(and(eq(orders.status, 'pending_payment'), lt(orders.createdAt, cutoff)));
+    let n = 0;
+    for (const { id, createdAt } of stale) {
+      if (skip.has(id) && createdAt.getTime() > giveUp) continue;
+      try {
+        const o = await this.db.transaction(async (tx) => {
+          const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
+          if (order.status !== 'pending_payment') return null;
+          return this.cancelInTx(tx, order, null, 'Payment was not completed in time', 'cancelled');
+        });
+        if (o) { this.notify(o); n++; }
+      } catch (e) {
+        this.log.error(`Expire unpaid order ${id} failed: ${(e as Error).message}`);
+      }
+    }
+    return n;
+  }
+
   /** Rejects store orders that were not accepted in time and refunds them. */
   async expireUnaccepted(minutes: number) {
     const cutoff = new Date(Date.now() - minutes * 60_000);
     const stale = await this.db
       .select({ id: orders.id })
       .from(orders)
-      .where(and(eq(orders.type, 'goods'), eq(orders.status, 'placed'), lt(orders.createdAt, cutoff)));
+      .where(and(
+        eq(orders.type, 'goods'), eq(orders.status, 'placed'), lt(orders.createdAt, cutoff),
+        // Orders paid online reach the store when the payment lands, so their clock starts then.
+        or(inArray(orders.paymentMethod, ['cod', 'wallet']), lt(orders.updatedAt, cutoff)),
+      ));
     for (const { id } of stale) {
       try {
         const o = await this.db.transaction(async (tx) => {

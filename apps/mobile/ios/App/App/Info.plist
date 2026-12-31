@@ -22,6 +22,14 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Riders share their location while online, so customers can follow their delivery on the map.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of a product, a prescription or your store to add it to Xaritoo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo of a product, a prescription or your store to add it to Xaritoo.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -49,7 +57,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

@@ -34,6 +34,7 @@ services:
       PORT: "4000"
       DATABASE_URL: postgres://superapp:${SERVICE_PASSWORD_POSTGRES}@db:5432/superapp
       JWT_SECRET: ${SERVICE_PASSWORD_64_JWT}
+      INTERNAL_API_KEY: ${SERVICE_PASSWORD_64_INTERNAL:-}
       JWT_EXPIRES: ${JWT_EXPIRES:-1h}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       RUN_MIGRATIONS: "true"
@@ -43,6 +44,14 @@ services:
       ADMIN_PHONE: ${ADMIN_PHONE:?Set ADMIN_PHONE, for example +9779800000000}
       SPARROW_SMS_TOKEN: ${SPARROW_SMS_TOKEN:-}
       SPARROW_SMS_FROM: ${SPARROW_SMS_FROM:-InfoSMS}
+      # Password reset and outreach emails. All five are needed before email works.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Gateways in test mode are hidden from customers unless this is true.
+      ALLOW_TEST_PAYMENTS: ${ALLOW_TEST_PAYMENTS:-false}
       OTP_DEV_ECHO: ${OTP_DEV_ECHO:-false}
       OTP_RATE_PER_MIN: ${OTP_RATE_PER_MIN:-3}
       ESEWA_PRODUCT_CODE: ${ESEWA_PRODUCT_CODE:-EPAYTEST}
@@ -65,6 +74,8 @@ services:
     expose:
       - "3000"
     environment:
+      # Lets page rendering call the API without using up a visitor's rate limit.
+      INTERNAL_API_KEY: ${SERVICE_PASSWORD_64_INTERNAL:-}
       API_URL: ${PUBLIC_API_URL:?Set PUBLIC_API_URL, for example https://api.core.xaritoo.com}
 
 volumes:

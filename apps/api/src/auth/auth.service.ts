@@ -1,18 +1,20 @@
-import { BadRequestException, ConflictException, HttpException, Inject, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
-import { and, count, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, notInArray } from 'drizzle-orm';
 import { DB, Database } from '../db/db.module';
-import { otps, refreshTokens, userPasswords, users } from '../db/schema';
+import { addresses, favorites, orders, otps, passwordResets, refreshTokens, riders, stores, userPasswords, users } from '../db/schema';
 import { randomDigits } from '../common/money';
 import { SmsService } from './sms.service';
 import { SettingsService } from '../settings/settings.service';
+import { MailerService } from '../outreach/mailer.service';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const REFRESH_TTL_MS = 30 * 24 * 3600 * 1000;
+const RESET_TTL_MS = 60 * 60 * 1000;
 
 /** Normalises Nepal numbers to +977XXXXXXXXXX; keeps other +country numbers as given. */
 export function normalizePhone(raw: string): string {
@@ -32,11 +34,14 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger(AuthService.name);
+
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly jwt: JwtService,
     private readonly sms: SmsService,
     private readonly settings: SettingsService,
+    private readonly mailer: MailerService,
   ) {}
 
   async requestOtp(rawPhone: string) {
@@ -82,9 +87,83 @@ export class AuthService {
     return { ...(await this.issueTokens(user.id, user.role, user.phone)), isNew, user };
   }
 
-  /** Google client ID for the web button, or null when Google sign-in is not set up. */
-  config() {
-    return { googleClientId: process.env.GOOGLE_CLIENT_ID || null };
+  /** Which ways of signing in work right now, so the website only offers those. */
+  async config() {
+    return {
+      googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+      phone: (await this.settings.smsReady()) || (await this.settings.get('app')).otpDevEcho,
+      passwordReset: this.mailer.ready,
+    };
+  }
+
+  /**
+   * Emails a one-time link for a new password. The answer is the same whether or not the account
+   * exists. A phone account that only typed this email is skipped: the link would hand the phone
+   * owner's account to whoever owns the inbox, and that person can log in with a mobile code.
+   */
+  async forgotPassword(rawEmail: string) {
+    if (!this.mailer.ready) throw new ServiceUnavailableException('Password reset by email is not set up yet. Contact support.');
+    const email = normalizeEmail(rawEmail);
+    const [user] = await this.db.select().from(users).where(eq(users.email, email));
+    if (user && !user.blocked && (user.emailVerified || !user.phone)) {
+      const [{ recent }] = await this.db.select({ recent: count() }).from(passwordResets)
+        .where(and(eq(passwordResets.userId, user.id), gt(passwordResets.createdAt, new Date(Date.now() - 60 * 60_000))));
+      if (recent < 3) {
+        const token = randomBytes(32).toString('hex');
+        await this.db.insert(passwordResets).values({ userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_TTL_MS) });
+        const base = (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+        const text = `Namaste${user.name ? ` ${user.name}` : ''},\n\nUse this link to set a new Xaritoo password. It works once, for one hour.\n\n${base}/reset-password?token=${token}\n\nIf you did not ask for this, ignore this email. Your password stays the same.\n\nXaritoo`;
+        // Not awaited, so the reply takes the same time for known and unknown emails.
+        void this.mailer.send(email, 'Set a new Xaritoo password', text).catch((e) => this.log.error(`Reset email failed: ${(e as Error).message}`));
+      }
+    }
+    return { ok: true };
+  }
+
+  /** Sets a new password from an emailed link and signs out every other device. */
+  async resetPassword(token: string, password: string) {
+    const hash = await bcrypt.hash(password, 10);
+    const user = await this.db.transaction(async (tx) => {
+      const [row] = await tx.update(passwordResets).set({ usedAt: new Date() })
+        .where(and(eq(passwordResets.tokenHash, sha256(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
+        .returning();
+      if (!row) throw new BadRequestException('This link has expired or was already used. Ask for a new one.');
+      const [u] = await tx.select().from(users).where(eq(users.id, row.userId));
+      if (!u || u.blocked) throw new UnauthorizedException('Account blocked, contact support');
+      await tx.insert(userPasswords).values({ userId: u.id, hash })
+        .onConflictDoUpdate({ target: userPasswords.userId, set: { hash, updatedAt: new Date() } });
+      await tx.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, u.id), isNull(passwordResets.usedAt)));
+      await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.userId, u.id), isNull(refreshTokens.revokedAt)));
+      return u;
+    });
+    return { ...(await this.issueTokens(user.id, user.role, user.phone)), isNew: false, user };
+  }
+
+  /**
+   * Closes a customer account: personal details are erased and it can never log in again.
+   * Past orders stay, without a name on the account, because the accounts need them.
+   */
+  async deleteAccount(userId: number) {
+    await this.db.transaction(async (tx) => {
+      const [u] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      if (!u || u.blocked) throw new UnauthorizedException('Login again');
+      if (u.role === 'admin') throw new BadRequestException('Admin accounts cannot be deleted here');
+      const [store] = await tx.select({ id: stores.id }).from(stores).where(eq(stores.ownerId, userId)).limit(1);
+      const [rider] = await tx.select({ id: riders.id }).from(riders).where(eq(riders.userId, userId)).limit(1);
+      if (store || rider) throw new BadRequestException('Your account has a store or rider profile. Contact support to settle payouts and close it.');
+      const [open] = await tx.select({ id: orders.id }).from(orders)
+        .where(and(eq(orders.customerId, userId), notInArray(orders.status, ['delivered', 'cancelled', 'rejected']))).limit(1);
+      if (open) throw new BadRequestException('You have an order in progress. Delete your account once it is finished or cancelled.');
+      if (u.walletBalance !== 0) throw new BadRequestException('Your wallet still has money in it. Spend it or contact support to withdraw it first.');
+      await tx.delete(addresses).where(eq(addresses.userId, userId));
+      await tx.delete(favorites).where(eq(favorites.userId, userId));
+      await tx.delete(userPasswords).where(eq(userPasswords.userId, userId));
+      await tx.delete(passwordResets).where(eq(passwordResets.userId, userId));
+      await tx.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+      if (u.phone) await tx.delete(otps).where(eq(otps.phone, u.phone));
+      await tx.update(users).set({ name: 'Deleted account', email: null, emailVerified: false, phone: null, googleSub: null, blocked: true }).where(eq(users.id, userId));
+    });
+    return { ok: true };
   }
 
   async register(name: string, rawEmail: string, password: string) {

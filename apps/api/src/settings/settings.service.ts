@@ -178,13 +178,29 @@ export class SettingsService {
     this.cache = undefined;
   }
 
+  async smsReady() {
+    const s = await this.get('sms');
+    return s.provider === 'sparrow' && !!s.token;
+  }
+
+  /**
+   * True when customers may pay with this gateway. On the live server a gateway in test mode is
+   * treated as off, because test wallets would let anyone take real goods for free.
+   */
+  async gatewayOn(g: 'esewa' | 'khalti') {
+    const p = (await this.all()).payments;
+    const cfg = p[g];
+    if (!cfg.enabled) return false;
+    if (g === 'khalti' && !p.khalti.secretKey) return false;
+    return cfg.live || process.env.NODE_ENV !== 'production' || process.env.ALLOW_TEST_PAYMENTS === 'true';
+  }
+
   /** What the website and apps may see without logging in. */
   async publicView() {
     const s = await this.all();
-    return {
-      business: s.business,
-      paymentMethods: (['cod', 'wallet', 'esewa', 'khalti'] as const).filter((m) => s.payments[m].enabled),
-    };
+    const paymentMethods: string[] = (['cod', 'wallet'] as const).filter((m) => s.payments[m].enabled);
+    for (const g of ['esewa', 'khalti'] as const) if (await this.gatewayOn(g)) paymentMethods.push(g);
+    return { business: s.business, paymentMethods };
   }
 
   async esewa() {

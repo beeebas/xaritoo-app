@@ -64,6 +64,12 @@ export class UsersController {
     return this.view(user);
   }
 
+  /** Deletes the signed-in account. Google Play and the App Store both require this inside the app. */
+  @Delete()
+  removeMe(@CurrentUser() u: AuthUser) {
+    return this.auth.deleteAccount(u.id);
+  }
+
   /** Just the saved ids, so every heart on a page can show its state from one request. */
   @Get('favorites/ids')
   async favoriteIds(@CurrentUser() u: AuthUser) {

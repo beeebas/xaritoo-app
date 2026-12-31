@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { inApp } from '@/lib/native';
 import { IconClose } from './icons';
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -17,6 +18,7 @@ export default function InstallApp() {
 
   useEffect(() => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    if (inApp()) return;
     const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone;
     let dismissed = false;
     try { dismissed = Number(localStorage.getItem(KEY) ?? 0) > Date.now() - 14 * 86_400_000; } catch { /* private mode */ }

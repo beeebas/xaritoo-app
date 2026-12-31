@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui';
 
 const NAV = [
   ['/admin', 'Dashboard'],
+  ['/admin/launch', 'Launch checklist'],
   ['/admin/orders', 'Orders'],
   ['/admin/home', 'Home page'],
   ['/admin/promotions', 'Banners and ads'],

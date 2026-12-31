@@ -1,7 +1,8 @@
 import { Controller, Get, Injectable, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { VisitorThrottlerGuard } from './common/client-ip';
 import { AuthGuard, Public } from './common/auth';
 import { DbModule } from './db/db.module';
 import { AuthController } from './auth/auth.controller';
@@ -30,6 +31,9 @@ import { LaunchService } from './launch/launch.service';
 import { OutreachController } from './outreach/outreach.controller';
 import { MailerService } from './outreach/mailer.service';
 import { AuditInterceptor } from './demo/audit';
+import { PaymentsService } from './payments/payments.service';
+import { ReadinessController } from './admin/readiness.controller';
+
 
 @Public()
 @Controller()
@@ -44,17 +48,24 @@ class HealthController {
 @Injectable()
 class JobsService implements OnModuleInit, OnApplicationShutdown {
   private timer?: NodeJS.Timeout;
+  private running = false;
   private readonly log = new Logger('Jobs');
-  constructor(private readonly orders: OrdersService, private readonly settings: SettingsService) {}
+  constructor(private readonly orders: OrdersService, private readonly settings: SettingsService, private readonly payments: PaymentsService) {}
 
   onModuleInit() {
     if (process.env.ENABLE_JOBS !== 'true') return;
     this.timer = setInterval(async () => {
+      if (this.running) return; // a slow gateway must not stack up runs
+      this.running = true;
       try {
         const minutes = (await this.settings.get('app')).storeAcceptTimeoutMin;
         await this.orders.expireUnaccepted(minutes);
+        const { unreachable } = await this.payments.reconcile();
+        await this.orders.expireUnpaid(30, unreachable);
       } catch (e) {
         this.log.error(e);
+      } finally {
+        this.running = false;
       }
     }, 60_000);
   }
@@ -77,13 +88,13 @@ class JobsService implements OnModuleInit, OnApplicationShutdown {
   controllers: [
     HealthController, AuthController, UsersController, ContentController, ZonesController, CatalogController, VendorController,
     OrdersController, RidersController, PaymentsController, AdminController, SettingsController, UploadsController,
-    DemoController, OutreachController,
+    DemoController, OutreachController, ReadinessController,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: VisitorThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
-    AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways,
+    AuthService, SmsService, ZonesService, OrdersService, LedgerService, PaymentGateways, PaymentsService,
     RealtimeGateway, RealtimeService, JobsService, SettingsService, DemoService, LaunchService, MailerService,
   ],
 })
