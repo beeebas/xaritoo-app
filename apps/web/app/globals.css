@@ -70,9 +70,25 @@ html { font-family: "Mukta", "Noto Sans Devanagari", Arial, sans-serif; font-siz
 .plate > img { mix-blend-mode: multiply; }
 /* Browsing pages are plain white; pages made of panels keep the light grey behind them. */
 body:has(.white-page) { background: #fff; }
+/* Product cards lean towards the mouse; the buttons float a little above the photo. */
+.tilt { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform 180ms ease-out; }
+.tilt > .lift { transform: translateZ(28px); }
+/* Products stand up on the shelf as they scroll into view. Browsers without scroll timelines show them standing. */
+@keyframes stand { from { transform: perspective(900px) rotateX(-58deg); opacity: .25; } to { transform: perspective(900px) rotateX(0); opacity: 1; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .stand { transform-origin: 50% 100%; animation: stand linear both; animation-timeline: view(); animation-range: entry 0% entry 75%; }
+  }
+}
+/* Each line of the headline comes up from behind its own edge, once. */
+@keyframes rise { from { transform: translateY(105%) rotate(3deg); } to { transform: none; } }
+.rise { display: block; overflow: hidden; padding: .2em .1em .3em 0; margin: -.2em 0 -.3em; }
+.rise > span { display: block; transform-origin: 0 100%; animation: rise 800ms cubic-bezier(.2,.9,.25,1) both; }
+.rise + .rise > span { animation-delay: 110ms; }
+.btn-primary:active, .btn-ink:active, .btn-secondary:active { transform: translateY(2px); }
 .no-bar { scrollbar-width: none; }
 .no-bar::-webkit-scrollbar { display: none; }
-body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+body { overflow-x: clip; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) { body { padding-bottom: 0; } }
 [lang="ne"], .font-nepali, .deva { font-family: "Mukta", "Noto Sans Devanagari", Mangal, sans-serif; }
 
@@ -134,4 +150,16 @@ body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antiali
   header, footer, nav, .no-print, [role="dialog"] { display: none !important; }
   body { background: #fff !important; padding: 0 !important; }
   main { padding: 0 !important; }
+}
+
+/* The delivery road on the home page: across on wide screens, down the side on phones. --p is set while scrolling. */
+.route-road, .route-done { position: absolute; left: 18px; top: 8px; bottom: 8px; width: 4px; border-radius: 4px; }
+.route-road { background: repeating-linear-gradient(to bottom, var(--line) 0 12px, transparent 12px 20px); }
+.route-done { background: var(--brand); transform: scaleY(var(--p, 0)); transform-origin: top; }
+.route-rider { position: absolute; z-index: 1; left: -3px; top: calc((100% - 48px) * var(--p, 0)); width: 46px; background: #fff; }
+@media (min-width: 640px) {
+  .route-road, .route-done { left: 0; right: 0; top: 40px; bottom: auto; width: auto; height: 4px; }
+  .route-road { background: repeating-linear-gradient(to right, var(--line) 0 14px, transparent 14px 24px); }
+  .route-done { transform: scaleX(var(--p, 0)); transform-origin: left; }
+  .route-rider { left: calc((100% - 64px) * var(--p, 0)); top: -7px; width: 64px; background: none; }
 }

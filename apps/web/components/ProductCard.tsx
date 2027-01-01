@@ -6,6 +6,7 @@ import { itemPath } from '@/lib/slug';
 import { HeartButton } from '@/lib/favorites';
 import Cover from '@/components/Cover';
 import { addToCart, setQty, useBags } from '@/lib/cart';
+import { flyToCart, tilt } from '@/lib/motion';
 
 export type ProductHit = {
   id: number; storeId: number; storeName: string; storeOpen: boolean; name: string;
@@ -47,7 +48,8 @@ export function QuickAdd({ p }: { p: ProductHit }) {
     <button
       className={`inline-flex h-10 items-center justify-center gap-1 rounded-full bg-brand text-[14px] font-bold text-ink transition-transform hover:bg-brand-deep active:scale-90 ${a.qty > 1 ? 'px-3.5' : 'w-10'}`}
       aria-label={`Add ${p.name} to cart`}
-      onClick={() => {
+      onClick={(e) => {
+        flyToCart(e.currentTarget);
         for (let n = 0; n < a.qty; n++) {
           addToCart({ id: p.storeId, name: p.storeName }, { itemId: p.id, name: p.name, unitPrice: p.discountPrice ?? p.price, imageUrl: p.imageUrl, listPrice: discounted ? p.price : undefined });
         }
@@ -71,15 +73,15 @@ export default function ProductCard({ p, deal = false, showStore = true }: { p: 
   const unpriced = fromPrice(p) <= 0;
   return (
     <article className="group relative flex h-full w-full flex-col">
-      <div className="relative">
-        <Link href={itemPath(p)} tabIndex={-1} aria-hidden className="plate block aspect-square overflow-hidden rounded-xl">
+      <div className="tilt relative" {...tilt}>
+        <Link href={itemPath(p)} tabIndex={-1} aria-hidden data-photo className="plate block aspect-square overflow-hidden rounded-xl">
           {p.imageUrl
             ? <img src={thumb(p.imageUrl, 480)} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
             : <Cover name={p.name} />}
         </Link>
-        {off > 0 && <span className="display absolute left-0 top-3 rounded-r-md bg-crimson px-2 py-1 text-[16px] text-white">{off}% off</span>}
-        <HeartButton kind="item" id={p.id} name={p.name} size="sm" className="absolute right-2 top-2" />
-        <div className="absolute bottom-2 right-2"><QuickAdd p={p} /></div>
+        {off > 0 && <span className="lift display absolute left-0 top-3 rounded-r-md bg-crimson px-2 py-1 text-[16px] text-white">{off}% off</span>}
+        <span className="lift absolute right-2 top-2"><HeartButton kind="item" id={p.id} name={p.name} size="sm" /></span>
+        <div className="lift absolute bottom-2 right-2"><QuickAdd p={p} /></div>
       </div>
       <Link href={itemPath(p)} className="flex flex-1 flex-col pt-2.5">
         <h3 className="line-clamp-2 text-[15px] font-medium leading-[1.3] text-ink group-hover:underline group-hover:underline-offset-2">{p.name}</h3>

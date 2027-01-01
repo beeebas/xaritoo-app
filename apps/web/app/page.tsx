@@ -7,6 +7,8 @@ import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd, ServiceRow, fromPrice } from '@/components/ProductCard';
 import Cover from '@/components/Cover';
+import Bazaar from '@/components/bazaar/Bazaar';
+import { useTravel } from '@/lib/motion';
 import { itemPath } from '@/lib/slug';
 import { money, priceText, thumb } from '@/lib/format';
 import { splitModules, useNearbyStores } from '@/lib/live';
@@ -103,51 +105,41 @@ function sentence(words: string[]) {
 function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
   const slides = data?.promotions.hero ?? [];
   const side = data?.promotions.side.slice(0, 2) ?? [];
-  const parcel = data?.modules.find((m) => m.kind === 'parcel' && m.active);
   const pics = (hits?.items ?? []).filter((i) => i.imageUrl && i.storeOpen !== false && fromPrice(i) > 0);
   const service = pics.filter(isService).sort((a, b) => fromPrice(a) - fromPrice(b))[0];
   const product = pics.filter((i) => !isService(i)).sort((a, b) => fromPrice(b) - fromPrice(a))[0];
   const kinds = [...new Set([product, service, ...(hits?.items ?? [])].filter((x): x is ProductHit => !!x).map((i) => i.categoryName?.trim().toLowerCase()).filter((c): c is string => !!c))].slice(0, 4);
-  const ready = !!data && !!hits;
+  const stores = useNearbyStores();
+  const shops = data && stores ? splitModules(data.modules, stores).open.slice(0, 3).map((m) => ({ slug: m.slug, name: m.kind === 'parcel' ? 'Send a parcel' : m.name, href: moduleHref(m) })) : [];
   return (
     <section className="mx-auto max-w-[1320px] lg:px-6 lg:pt-5">
-      <div className="grid overflow-hidden lg:h-[500px] lg:grid-cols-[5fr_4fr_3fr] lg:rounded-2xl">
-        {slides.length ? <Carousel slides={slides} /> : (
-          <div className="relative flex min-h-[340px] flex-col justify-end bg-brand p-6 text-ink sm:p-9">
-            <p lang="ne" className="display-ne text-[58px] sm:text-[80px] lg:text-[76px] xl:text-[88px]">सबै कुरा,<br />एउटै ठाउँमा</p>
-            <p className="mt-4 max-w-[38ch] text-[18px] font-medium leading-snug">
+      {slides.length ? <div className="overflow-hidden lg:h-[480px] lg:rounded-2xl"><Carousel slides={slides} /></div> : (
+        <div className="relative grid overflow-hidden bg-brand text-ink lg:h-[580px] lg:grid-cols-[5fr_7fr] lg:rounded-2xl">
+          <div className="relative z-10 flex flex-col justify-center px-5 pb-1 pt-7 sm:p-9 lg:pl-12 lg:pr-0">
+            <p lang="ne" className="display-ne text-[62px] sm:text-[88px] lg:text-[84px] xl:text-[104px]">
+              <span className="rise"><span>सबै कुरा,</span></span><span className="rise"><span>एउटै ठाउँमा</span></span>
+            </p>
+            <p className="mt-3 max-w-[36ch] text-[18px] font-medium leading-snug lg:mt-5 lg:text-[20px]">
               {kinds.length > 1 ? `Shop ${sentence(kinds)} from businesses in your own city.` : 'Shopping, services and delivery from businesses in your own city.'}
             </p>
-            <div className="mt-6 flex flex-wrap gap-2.5">
+            <div className="mt-5 flex flex-wrap gap-2.5 lg:mt-7">
               <Link href="/shop" className="btn-ink px-6 py-3 text-[16px]">See all stores</Link>
               <Link href="/search" className="inline-flex items-center px-3 py-3 text-[16px] font-semibold underline underline-offset-4">Browse everything</Link>
             </div>
           </div>
-        )}
-        {!ready ? <><div className="skeleton hidden rounded-none lg:block" /><div className="hidden bg-bg lg:block" /></> : (
-          <>
-            {product ? <Pick p={product} light className="min-h-[340px]" /> : <div className="hidden bg-brand-soft lg:block" />}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-[3fr_2fr]">
-              {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : (
-                <>
-                  {service && <Pick p={service} />}
-                  {parcel ? (
-                    <Link href="/parcel" className={`group flex min-h-[170px] flex-col justify-end bg-ink p-6 text-white ${service ? '' : 'sm:col-span-2 lg:col-span-1 lg:row-span-2'}`}>
-                      <span className="display text-[32px]">Send a parcel</span>
-                      <span className="mt-1 text-[15px] text-white/80 group-hover:underline group-hover:underline-offset-4">See the price before you book</span>
-                    </Link>
-                  ) : (
-                    <Link href="/vendor" className={`flex min-h-[170px] flex-col justify-end bg-ink p-6 text-white ${service ? '' : 'sm:col-span-2 lg:col-span-1 lg:row-span-2'}`}>
-                      <span className="display text-[32px]">Sell on {data.business.name}</span>
-                      <span className="mt-1 text-[15px] text-white/80">Open your shop to your whole city</span>
-                    </Link>
-                  )}
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+          <Bazaar shops={shops} className="h-[330px] sm:h-[440px] lg:h-full" />
+        </div>
+      )}
+      {(product || service || side.length > 0) && (
+        <div className="mt-px grid gap-px overflow-hidden sm:grid-cols-2 lg:mt-5 lg:h-[330px] lg:gap-5">
+          {side.length ? side.map((p) => <div key={p.id} className="grid overflow-hidden lg:rounded-2xl"><SideTile p={p} /></div>) : (
+            <>
+              {product && <Pick p={product} light className="min-h-[300px] lg:rounded-2xl" />}
+              {service && <Pick p={service} className="min-h-[300px] lg:rounded-2xl" />}
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -236,7 +228,7 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
   if (deals && deals.length < 2) return null;
   return (
     <Panel s={s} tone="#FFE8D6" action={<More href="/deals">All deals</More>}>
-      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id} className="stand"><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
     </Panel>
   );
 }
@@ -264,7 +256,7 @@ function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: 
               ))}
             </div>
           )}
-          <ul className={GRID}>{list ? list.slice(0, shown).map((p) => <li key={p.id}><ProductCard p={p} showStore={!oneStore} /></li>) : Array.from({ length: 10 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+          <ul className={GRID}>{list ? list.slice(0, shown).map((p) => <li key={p.id} className="stand"><ProductCard p={p} showStore={!oneStore} /></li>) : Array.from({ length: 10 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
           {list && list.length > shown && (
             <button className="btn-secondary mt-8 w-full py-3 text-[16px] sm:w-auto sm:px-8" onClick={() => setShown((n) => n + step)}>Show {Math.min(step, list.length - shown)} more</button>
           )}
@@ -424,18 +416,27 @@ function RecentlyViewed({ hits }: { hits: Hits | null }) {
   );
 }
 
-/** How ordering works here, in plain words. */
+/** How ordering works, drawn as the road from the shop to the door. The rider moves along it as the page scrolls. */
 function Trust() {
+  const ref = useTravel<HTMLElement>();
   const points = [
-    { t: 'Pay at the door', d: 'Pay in cash when your order arrives.' },
-    { t: 'A code only you have', d: 'The rider hands over your order when you give the code.' },
-    { t: 'See the rider coming', d: 'Follow your order on the map from the store to you.' },
+    { t: 'The shop packs it', d: 'You see the moment your order is accepted.' },
+    { t: 'The rider sets off', d: 'Follow them on the map, street by street.' },
+    { t: 'Give your code, pay at the door', d: 'Only you have the code, and cash is fine.' },
   ];
   return (
-    <section className={`${WRAP} mt-10 lg:mt-12`} aria-label="How ordering works">
-      <ul className="grid gap-x-10 gap-y-4 border-y border-line py-5 sm:grid-cols-3">
-        {points.map((x) => <li key={x.t} className="text-[15px] leading-snug"><b className="block text-[17px]">{x.t}</b><span className="text-slate">{x.d}</span></li>)}
-      </ul>
+    <section ref={ref} className={`${WRAP} mt-14 lg:mt-20`} aria-label="How ordering works">
+      <div className="route relative">
+        <span className="route-road" aria-hidden /><span className="route-done" aria-hidden />
+        <svg className="route-rider" viewBox="0 0 64 48" aria-hidden>
+          <rect x="3" y="9" width="17" height="16" rx="2" fill="#FA812F" /><path d="M12 36h26l8-20h6" fill="none" stroke="#10284A" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M14 27h18l-3 9H12z" fill="#10284A" /><path d="M24 26l4-13 12 6" fill="none" stroke="#1F9E93" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="30" cy="7" r="5.5" fill="#10284A" />
+          <circle cx="14" cy="39" r="6.5" fill="#fff" stroke="#10284A" strokeWidth="4" /><circle cx="48" cy="39" r="6.5" fill="#fff" stroke="#10284A" strokeWidth="4" />
+        </svg>
+        <ol className="relative grid gap-y-7 pl-16 sm:grid-cols-3 sm:gap-x-10 sm:pl-0 sm:pt-16">
+          {points.map((x) => <li key={x.t} className="relative text-[15px] leading-snug sm:max-w-[34ch]"><b className="display block text-[24px]">{x.t}</b><span className="mt-1 block text-slate">{x.d}</span></li>)}
+        </ol>
+      </div>
     </section>
   );
 }

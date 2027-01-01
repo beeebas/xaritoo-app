@@ -282,7 +282,7 @@ export default function Header() {
               </span>
             )}
             <Link href="/cart" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg" aria-label={`Cart, ${count} items`}>
-              <IconCart className="h-5 w-5" />
+              <span data-cart className="block"><IconCart className="h-5 w-5" /></span>
               <span className="hidden sm:inline">Cart</span>
               {count > 0 && (
                 <span className="absolute left-6 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-[11px] font-bold text-ink">{count}</span>
