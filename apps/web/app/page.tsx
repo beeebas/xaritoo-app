@@ -5,14 +5,13 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
-import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd } from '@/components/ProductCard';
+import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd, ServiceRow, fromPrice } from '@/components/ProductCard';
 import Cover from '@/components/Cover';
-import { Ridge } from '@/components/Ridge';
 import { itemPath } from '@/lib/slug';
-import { money, thumb } from '@/lib/format';
-import { IconArrow, IconBike, IconBox, IconShield, IconStore, IconWallet } from '@/components/icons';
+import { money, priceText, thumb } from '@/lib/format';
+import { splitModules, useNearbyStores } from '@/lib/live';
 import { api } from '@/lib/api';
-import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, deepen, inkOn, moduleHref, useHome } from '@/lib/content';
+import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, inkOn, moduleHref, useHome } from '@/lib/content';
 import { useLocation } from '@/lib/hooks';
 import { clearViewed, useViewed } from '@/lib/recent';
 import type { StoreCard as Store } from '@/lib/types';
@@ -36,44 +35,24 @@ function useHits() {
   return hits;
 }
 
-/** Shown until the owner adds hero banners in admin, so the page is never empty. */
-const STARTER: Promo[] = [
-  { id: -1, placement: 'hero', title: 'Momo, khaja and dinner from restaurants near you', subtitle: 'Hot food from local kitchens, brought by riders from your city.', ctaLabel: 'Order food', linkUrl: '/shop?module=food', imageUrl: null, bgColor: '#FA812F', textColor: '#10284A', sponsored: false, storeId: null },
-  { id: -2, placement: 'hero', title: 'Groceries and daily needs without the queue', subtitle: 'Rice, dal, vegetables, snacks and more from your local mart.', ctaLabel: 'Shop groceries', linkUrl: '/shop?module=grocery', imageUrl: null, bgColor: '#16704A', textColor: '#FFFFFF', sponsored: false, storeId: null },
-  { id: -3, placement: 'hero', title: 'Send a parcel anywhere in town', subtitle: 'Pickup from your door, a code at both ends and live tracking.', ctaLabel: 'Book a delivery', linkUrl: '/parcel', imageUrl: null, bgColor: '#10284A', textColor: '#FFFFFF', sponsored: false, storeId: null },
-];
-
-function Slide({ p, pics }: { p: Promo; pics: ProductHit[] }) {
+/** One of the owner's own banners. */
+function Slide({ p }: { p: Promo }) {
   const bg = p.bgColor ?? '#FA812F';
-  const fg = p.textColor ?? inkOn(bg);
-  const btn = fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink';
+  const fg = p.imageUrl ? '#FFFFFF' : p.textColor ?? inkOn(bg);
   return (
-    <PromoLink p={p} className="relative grid h-full min-h-[230px] items-center gap-4 p-6 sm:min-h-[300px] sm:grid-cols-[1.1fr_1fr] sm:p-10 xl:grid-cols-[1.35fr_1fr] xl:p-8" style={{ background: bg, color: fg }}>
-      <div className="animate-[fade_.4s_ease]">
+    <PromoLink p={p} className="relative flex h-full min-h-[320px] flex-col justify-end overflow-hidden p-6 pb-10 sm:p-9 sm:pb-12" style={{ background: bg, color: fg }}>
+      {p.imageUrl && <><img src={p.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/30 to-transparent" /></>}
+      <div className="relative">
         {p.sponsored && <div className="mb-2"><SponsoredTag light /></div>}
-        <h2 className="max-w-[18ch] text-[26px] font-bold leading-[1.1] tracking-tight sm:text-[38px] xl:text-[32px]">{p.title}</h2>
-        {p.subtitle && <p className="mt-3 max-w-[40ch] text-[15px] opacity-85 sm:text-base">{p.subtitle}</p>}
-        {p.ctaLabel && p.linkUrl && <span className={`${btn} mt-5 rounded-full px-6 py-3 text-[15px]`}>{p.ctaLabel}</span>}
+        <h2 className="display max-w-[16ch] text-[40px] sm:text-[54px]">{p.title}</h2>
+        {p.subtitle && <p className="mt-2 max-w-[40ch] text-[16px]">{p.subtitle}</p>}
+        {p.ctaLabel && p.linkUrl && <span className={`${fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink'} mt-5 px-5 py-3 text-[16px]`}>{p.ctaLabel}</span>}
       </div>
-      {p.imageUrl ? (
-        <div className="relative hidden h-[240px] sm:block">
-          <img src={p.imageUrl} alt="" className="absolute inset-0 h-full w-full rounded-2xl object-cover" />
-        </div>
-      ) : (
-        <div className="relative hidden h-[220px] origin-right sm:block xl:scale-[.7]" aria-hidden>
-          {pics.map((x, k) => (
-            <img key={x.id} src={thumb(x.imageUrl, 480)} alt="" loading="lazy"
-              className="absolute rounded-2xl object-cover shadow-[0_18px_40px_rgba(0,0,0,.25)]"
-              style={[{ width: 200, height: 200, right: 150, top: 10, rotate: '-6deg' }, { width: 170, height: 170, right: 10, top: 0, rotate: '5deg' }, { width: 150, height: 150, right: 60, top: 120, rotate: '-2deg' }][k]} />
-          ))}
-        </div>
-      )}
-      {p.imageUrl && <img src={p.imageUrl} alt="" className="mb-4 h-40 w-full rounded-xl object-cover sm:hidden" />}
     </PromoLink>
   );
 }
 
-function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
+function Carousel({ slides }: { slides: Promo[] }) {
   const [i, setI] = useState(0);
   const paused = useRef(false);
   useEffect(() => {
@@ -82,14 +61,13 @@ function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
     return () => clearInterval(t);
   }, [slides.length]);
   const k = i % slides.length;
-  const pool = (hits?.items ?? []).filter((i) => i.imageUrl);
   return (
-    <div className="relative h-full overflow-hidden rounded-2xl" aria-roledescription="carousel"
+    <div className="relative h-full" aria-roledescription="carousel"
       onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}
       onFocus={() => { paused.current = true; }} onBlur={() => { paused.current = false; }}>
-      <Slide key={slides[k].id} p={slides[k]} pics={pool.slice(k * 3, k * 3 + 3)} />
+      <Slide key={slides[k].id} p={slides[k]} />
       {slides.length > 1 && (
-        <div className="absolute bottom-4 left-6 flex gap-1.5 sm:left-10" style={{ color: slides[k].textColor ?? inkOn(slides[k].bgColor) }}>
+        <div className="absolute bottom-4 left-6 flex gap-1.5 sm:left-9" style={{ color: slides[k].imageUrl ? '#fff' : slides[k].textColor ?? inkOn(slides[k].bgColor) }}>
           {slides.map((x, n) => (
             <button key={x.id} aria-label={`Show slide ${n + 1}`} aria-current={n === k} onClick={() => setI(n)}
               className={`h-1.5 rounded-full transition-all ${n === k ? 'w-6 bg-current' : 'w-1.5 bg-current opacity-40'}`} />
@@ -100,125 +78,150 @@ function Carousel({ slides, hits }: { slides: Promo[]; hits: Hits | null }) {
   );
 }
 
-function SideTile({ p }: { p: Promo }) {
-  const bg = p.bgColor ?? '#FFFFFF';
+/** A real product or service filling a hero panel, with its name and price written on it. */
+function Pick({ p, light, className = '' }: { p: ProductHit; light?: boolean; className?: string }) {
   return (
-    <PromoLink p={p} className="relative flex flex-col justify-end overflow-hidden rounded-2xl bg-cover bg-center p-5 hover:ring-2 hover:ring-brand"
-      style={{ background: p.imageUrl ? `linear-gradient(to top, rgba(16,40,74,.75), rgba(16,40,74,0) 70%), url(${p.imageUrl}) center/cover` : bg, color: p.imageUrl ? '#fff' : p.textColor ?? inkOn(bg) }}>
-      {p.sponsored && <span className="absolute right-3 top-3"><SponsoredTag light={!!p.imageUrl} /></span>}
-      <div className="text-lg font-bold leading-tight">{p.title}</div>
-      {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
-    </PromoLink>
+    <Link href={itemPath(p)} className={`group relative block min-h-[220px] overflow-hidden ${light ? 'plate' : 'bg-ink'} ${className}`}>
+      <img src={thumb(p.imageUrl, 800)} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
+      <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 bg-white p-4 text-ink">
+        <span className="line-clamp-2 text-[15px] font-medium leading-snug">{p.name}</span>
+        <span className="display shrink-0 text-[24px]">{priceText(fromPrice(p), p.details)}</span>
+      </span>
+    </Link>
   );
 }
 
+/** "hair serum, sun care and home help" */
+function sentence(words: string[]) {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+/**
+ * Opening of the page. With no banners from the owner it is built from what is really on sale here:
+ * one product, one service and the parcel desk, so it can never advertise something nobody sells.
+ */
 function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
-  const slides = data?.promotions.hero.length ? data.promotions.hero : STARTER;
+  const slides = data?.promotions.hero ?? [];
   const side = data?.promotions.side.slice(0, 2) ?? [];
+  const parcel = data?.modules.find((m) => m.kind === 'parcel' && m.active);
+  const pics = (hits?.items ?? []).filter((i) => i.imageUrl && i.storeOpen !== false && fromPrice(i) > 0);
+  const service = pics.filter(isService).sort((a, b) => fromPrice(a) - fromPrice(b))[0];
+  const product = pics.filter((i) => !isService(i)).sort((a, b) => fromPrice(b) - fromPrice(a))[0];
+  const kinds = [...new Set([product, service, ...(hits?.items ?? [])].filter((x): x is ProductHit => !!x).map((i) => i.categoryName?.trim().toLowerCase()).filter((c): c is string => !!c))].slice(0, 4);
+  const ready = !!data && !!hits;
   return (
-    <section className="mx-auto max-w-[1280px] px-3 pt-3 lg:px-6 lg:pt-6">
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px] xl:grid-cols-[232px_1fr_280px]">
-        <nav aria-label="Categories" className="hidden rounded-2xl bg-white py-2 xl:block">
-          <ul>
-            {(data?.modules ?? []).map((m) => (
-              <li key={m.slug}>
-                {m.active ? (
-                  <Link href={moduleHref(m)} className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text">
-                    <ModuleIcon icon={m.icon} className="h-[18px] w-[18px] shrink-0 text-slate group-hover:text-brand-text" />
-                    <span className="flex-1 truncate">{m.name}</span>
-                    <IconArrow className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100" />
-                  </Link>
-                ) : (
-                  <span className="flex items-center gap-3 px-4 py-2 text-[14px] text-slate/70" title={`${m.name} is coming soon`}>
-                    <ModuleIcon icon={m.icon} className="h-[18px] w-[18px] shrink-0" />
-                    <span className="flex-1 truncate">{m.name}</span><span className="soon">Soon</span>
-                  </span>
-                )}
-              </li>
-            ))}
-            <li><Link href="/deals" className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text"><ModuleIcon icon="tag" className="h-[18px] w-[18px] text-crimson" /><span className="flex-1">Deals and codes</span></Link></li>
-            <li><Link href="/shop" className="group flex items-center gap-3 px-4 py-2 text-[14px] hover:bg-bg hover:text-brand-text"><IconStore className="h-[18px] w-[18px] text-slate" /><span className="flex-1">All stores</span></Link></li>
-          </ul>
-        </nav>
-        {data ? <Carousel slides={slides} hits={hits} /> : <div className="min-h-[230px] animate-pulse rounded-2xl bg-white sm:min-h-[300px]" />}
-        <div className="hidden grid-rows-2 gap-4 lg:grid">
-          {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : (
-            <>
-              <Link href="/vendor" className="flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
-                <IconStore className="h-8 w-8 text-brand-text" />
-                <div><div className="text-lg font-bold">Sell on {data?.business.name ?? 'Xaritoo'}</div><p className="mt-1 text-sm text-slate">Get orders from customers in your city.</p></div>
-              </Link>
-              <Link href="/rider" className="flex flex-col justify-between rounded-2xl bg-white p-5 hover:ring-2 hover:ring-brand">
-                <IconBike className="h-8 w-8 text-brand-text" />
-                <div><div className="text-lg font-bold">Ride and earn</div><p className="mt-1 text-sm text-slate">Choose your hours and deliver near home.</p></div>
-              </Link>
-            </>
-          )}
-        </div>
+    <section className="mx-auto max-w-[1320px] lg:px-6 lg:pt-5">
+      <div className="grid overflow-hidden lg:h-[500px] lg:grid-cols-[5fr_4fr_3fr] lg:rounded-2xl">
+        {slides.length ? <Carousel slides={slides} /> : (
+          <div className="relative flex min-h-[340px] flex-col justify-end bg-brand p-6 text-ink sm:p-9">
+            <p lang="ne" className="display-ne text-[58px] sm:text-[80px] lg:text-[76px] xl:text-[88px]">सबै कुरा,<br />एउटै ठाउँमा</p>
+            <p className="mt-4 max-w-[38ch] text-[18px] font-medium leading-snug">
+              {kinds.length > 1 ? `Shop ${sentence(kinds)} from businesses in your own city.` : 'Shopping, services and delivery from businesses in your own city.'}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <Link href="/shop" className="btn-ink px-6 py-3 text-[16px]">See all stores</Link>
+              <Link href="/search" className="inline-flex items-center px-3 py-3 text-[16px] font-semibold underline underline-offset-4">Browse everything</Link>
+            </div>
+          </div>
+        )}
+        {!ready ? <><div className="skeleton hidden rounded-none lg:block" /><div className="hidden bg-bg lg:block" /></> : (
+          <>
+            {product ? <Pick p={product} light className="min-h-[340px]" /> : <div className="hidden bg-brand-soft lg:block" />}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-[3fr_2fr]">
+              {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : (
+                <>
+                  {service && <Pick p={service} />}
+                  {parcel ? (
+                    <Link href="/parcel" className={`group flex min-h-[170px] flex-col justify-end bg-ink p-6 text-white ${service ? '' : 'sm:col-span-2 lg:col-span-1 lg:row-span-2'}`}>
+                      <span className="display text-[32px]">Send a parcel</span>
+                      <span className="mt-1 text-[15px] text-white/80 group-hover:underline group-hover:underline-offset-4">See the price before you book</span>
+                    </Link>
+                  ) : (
+                    <Link href="/vendor" className={`flex min-h-[170px] flex-col justify-end bg-ink p-6 text-white ${service ? '' : 'sm:col-span-2 lg:col-span-1 lg:row-span-2'}`}>
+                      <span className="display text-[32px]">Sell on {data.business.name}</span>
+                      <span className="mt-1 text-[15px] text-white/80">Open your shop to your whole city</span>
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
 }
 
-function Panel({ s, action, children, tone = 'white' }: { s: HomeSection; action?: ReactNode; children: ReactNode; tone?: string }) {
-  const tinted = tone !== 'white';
+function SideTile({ p }: { p: Promo }) {
+  const bg = p.bgColor ?? '#10284A';
   return (
-    <section className={`mx-auto max-w-[1280px] px-3 lg:px-6 ${tinted ? 'mt-14 lg:mt-20' : 'mt-4 lg:mt-6'}`} aria-labelledby={`sec-${s.id}`}>
-      <div className="relative rounded-2xl sm:rounded-3xl" style={{ background: tinted ? tone : '#fff' }}>
-        {tinted && <Ridge color={tone} />}
-        <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4 lg:px-7 lg:pt-6">
+    <PromoLink p={p} className="relative flex min-h-[170px] flex-col justify-end overflow-hidden p-6"
+      style={{ background: p.imageUrl ? `linear-gradient(to top, rgba(16,40,74,.85), rgba(16,40,74,0) 75%), url(${p.imageUrl}) center/cover` : bg, color: p.imageUrl ? '#fff' : p.textColor ?? inkOn(bg) }}>
+      {p.sponsored && <span className="absolute right-3 top-3"><SponsoredTag light={!!p.imageUrl} /></span>}
+      <div className="display text-[28px]">{p.title}</div>
+      {p.subtitle && <p className="mt-1 text-[15px]">{p.subtitle}</p>}
+    </PromoLink>
+  );
+}
+
+const WRAP = 'mx-auto max-w-[1320px] px-4 lg:px-6';
+
+/** A titled part of the page. The page itself is white; a tone turns the section into a full-width band. */
+function Panel({ s, action, children, tone }: { s: { id: string; title: string; subtitle?: string }; action?: ReactNode; children: ReactNode; tone?: string }) {
+  return (
+    <section className={tone ? 'mt-14 py-10 lg:mt-20 lg:py-14' : 'mt-12 lg:mt-16'} style={{ background: tone }} aria-labelledby={`sec-${s.id}`}>
+      <div className={WRAP}>
+        <div className="mb-5 flex items-end justify-between gap-4 lg:mb-6">
           <div className="min-w-0">
-            <h2 id={`sec-${s.id}`} className="text-[19px] font-bold tracking-tight lg:text-[24px]">{s.title}</h2>
-            {s.subtitle && <p className="mt-0.5 text-sm text-slate">{s.subtitle}</p>}
+            <h2 id={`sec-${s.id}`} className="display text-[32px] lg:text-[40px]">{s.title}</h2>
+            {s.subtitle && <p className="mt-1 text-[15px] text-slate">{s.subtitle}</p>}
           </div>
           {action}
         </div>
-        <div className="p-3 lg:p-7 lg:pt-4">{children}</div>
+        {children}
       </div>
     </section>
   );
 }
 
 const More = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-3.5 py-1.5 text-sm font-semibold text-brand-text transition-colors hover:border-brand hover:bg-brand-soft">{children} <IconArrow className="h-4 w-4" /></Link>
+  <Link href={href} className="shrink-0 pb-1 text-[16px] font-semibold text-brand-text underline-offset-4 hover:underline">{children}</Link>
 );
 
+/** Services open in this city, as a board of names. Ones without a store yet are said plainly in one line. */
 function Modules({ s, data }: { s: HomeSection; data: HomeData | null }) {
-  const mods = data?.modules ?? [];
+  const stores = useNearbyStores();
+  const { open, waiting } = splitModules(data?.modules ?? [], stores);
+  if (data && !open.length) return null;
+  const count = (id: number) => (stores ?? []).filter((x) => x.moduleId === id).length;
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-label={s.title}>
-      <ul className="grid grid-cols-4 gap-y-4 rounded-2xl bg-white px-2 py-5 sm:grid-cols-8">
-        {(data ? mods : Array.from({ length: 8 }, () => null)).map((m, k) => {
-          if (!m) return <li key={k} className="flex flex-col items-center gap-2"><span className="h-14 w-14 animate-pulse rounded-full bg-bg" /><span className="h-3 w-12 rounded bg-bg" /></li>;
-          const inner = (
-            <>
-              <span className="flex h-14 w-14 items-center justify-center rounded-full" style={{ background: m.active ? m.color ?? '#ECEFF3' : '#F1F3F6', color: m.active ? deepen(m.color) : '#56657C' }}>
-                <ModuleIcon icon={m.icon} className="h-7 w-7" />
-              </span>
-              <span className="text-center text-[13px] font-semibold leading-tight">{m.name}</span>
-              {!m.active && <span className="-mt-1 text-[10px] font-medium text-slate">Soon</span>}
-            </>
-          );
-          return (
-            <li key={m.slug}>
-              {m.active
-                ? <Link href={moduleHref(m)} className="flex flex-col items-center gap-2 transition-transform active:scale-95" title={m.tagline ?? undefined}>{inner}</Link>
-                : <div className="flex flex-col items-center gap-2 opacity-70" aria-disabled="true" title={`${m.name} is coming soon`}>{inner}</div>}
-            </li>
-          );
-        })}
-        <li>
-          <Link href="/deals" className="flex flex-col items-center gap-2 transition-transform active:scale-95">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#FDE2E4] text-[#B4232F]"><ModuleIcon icon="tag" className="h-7 w-7" /></span>
-            <span className="text-center text-[13px] font-semibold leading-tight">Deals</span>
-          </Link>
-        </li>
+    <section className={`${WRAP} mt-8 lg:mt-10`} aria-label={s.title}>
+      <ul className="no-bar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        {(data && stores ? open : Array.from({ length: 3 }, () => null)).map((m, k) => (
+          <li key={m?.slug ?? k} className="min-w-[230px] flex-1">
+            {m ? (
+              <Link href={moduleHref(m)} className="group flex h-full items-center gap-4 rounded-xl bg-bg p-5 transition-colors hover:bg-brand-soft">
+                <ModuleIcon icon={m.icon} className="h-9 w-9 shrink-0 text-brand-text" />
+                <span className="min-w-0">
+                  <span className="display block text-[26px] group-hover:underline group-hover:underline-offset-4">{m.kind === 'parcel' ? 'Send a parcel' : m.name}</span>
+                  <span className="text-[14px] text-slate">{m.kind === 'parcel' ? 'Door to door' : `${count(m.id)} ${count(m.id) === 1 ? 'store' : 'stores'} near you`}</span>
+                </span>
+              </Link>
+            ) : <span className="skeleton block h-[88px] rounded-xl" />}
+          </li>
+        ))}
       </ul>
+      {stores && waiting.length > 0 && (
+        <p className="mt-4 text-[15px] text-slate">
+          {sentence(waiting.map((m) => m.name))} {waiting.length === 1 ? 'opens' : 'open'} here once the first stores join. <Link href="/vendor" className="font-semibold text-brand-text underline-offset-4 hover:underline">Add your shop</Link>
+        </p>
+      )}
     </section>
   );
 }
 
-const GRID = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4';
+const isService = (p: ProductHit) => !!p.details?.durationMin;
+const GRID = 'grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9';
 
 function inModule(hits: Hits, data: HomeData | null, slug?: string) {
   if (!slug) return hits.items;
@@ -238,34 +241,41 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
   );
 }
 
+/** Everything else on sale: goods in a grid, bookable services as rows underneath. */
 function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
-  const [shown, setShown] = useState(s.limit ?? 18);
-  const [tab, setTab] = useState<string | undefined>(s.module);
-  const tabs = s.module ? [] : (data?.modules ?? []).filter((m) => m.active && m.kind !== 'parcel' && hits && inModule(hits, data, m.slug).length > 0);
-  const all = hits ? (() => {
-    const seen = new Set<number>(); const first: ProductHit[] = []; const rest: ProductHit[] = [];
-    for (const h of inModule(hits, data, tab)) (seen.has(h.storeId) ? rest : (seen.add(h.storeId), first)).push(h);
-    return [...first, ...rest];
-  })() : null;
-  const list = all?.slice(0, shown) ?? null;
-  if (list && !list.length && !tab) return null;
+  const step = 15;
+  const [shown, setShown] = useState(step);
+  const [cat, setCat] = useState<string | null>(null);
+  const all = hits ? inModule(hits, data, s.module) : null;
+  const goods = all?.filter((i) => !isService(i)) ?? null;
+  const services = all?.filter(isService).slice(0, 6) ?? [];
+  const cats = [...new Set((goods ?? []).map((i) => i.categoryName?.trim()).filter((c): c is string => !!c))];
+  const list = goods?.filter((i) => !cat || i.categoryName?.trim() === cat) ?? null;
+  const oneStore = new Set((goods ?? []).map((i) => i.storeId)).size === 1 ? goods![0] : null;
   return (
-    <Panel s={s} action={s.module ? <More href={`/shop?module=${s.module}`}>See all</More> : undefined}>
-      {tabs.length > 1 && (
-        <div className="-mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Filter by service">
-          {[{ slug: undefined as string | undefined, name: 'All' }, ...tabs].map((m) => (
-            <button key={m.name} role="tab" aria-selected={tab === m.slug} onClick={() => { setTab(m.slug); setShown(s.limit ?? 18); }}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${tab === m.slug ? 'bg-ink text-white' : 'bg-bg text-ink hover:bg-line'}`}>{m.name}</button>
-          ))}
-        </div>
+    <>
+      {(!goods || goods.length > 0) && (
+        <Panel s={oneStore ? { ...s, title: s.title, subtitle: `From ${oneStore.storeName}` } : s} action={<More href={oneStore ? `/store/${oneStore.storeId}` : s.module ? `/shop?module=${s.module}` : '/search'}>{oneStore ? 'Visit store' : 'See all'}</More>}>
+          {cats.length > 1 && (
+            <div className="no-bar -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by category">
+              {[null, ...cats].map((c) => (
+                <button key={c ?? 'all'} aria-pressed={cat === c} onClick={() => { setCat(c); setShown(step); }}
+                  className={`h-10 shrink-0 rounded-[10px] border px-4 text-[15px] font-medium transition-colors ${cat === c ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>{c ?? 'All'}</button>
+              ))}
+            </div>
+          )}
+          <ul className={GRID}>{list ? list.slice(0, shown).map((p) => <li key={p.id}><ProductCard p={p} showStore={!oneStore} /></li>) : Array.from({ length: 10 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+          {list && list.length > shown && (
+            <button className="btn-secondary mt-8 w-full py-3 text-[16px] sm:w-auto sm:px-8" onClick={() => setShown((n) => n + step)}>Show {Math.min(step, list.length - shown)} more</button>
+          )}
+        </Panel>
       )}
-      <ul className={GRID}>{list ? list.map((p) => <li key={p.id}><ProductCard p={p} /></li>) : Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
-      {all && all.length > shown && (
-        <div className="mt-5 flex justify-center">
-          <button className="rounded-full border-2 border-brand px-8 py-2.5 font-semibold text-brand-text hover:bg-brand-soft" onClick={() => setShown((n) => n + 12)}>Load more</button>
-        </div>
+      {services.length > 0 && (
+        <Panel s={{ id: `${s.id}-services`, title: 'Help at home', subtitle: 'Pick a day and time. You settle the details in chat.' }} tone="#F1F3F6">
+          <ul className="grid gap-x-10 gap-y-6 lg:grid-cols-2">{services.map((p) => <li key={p.id}><ServiceRow p={p} /></li>)}</ul>
+        </Panel>
       )}
-    </Panel>
+    </>
   );
 }
 
@@ -300,10 +310,10 @@ function Flash({ s }: { s: HomeSection }) {
   if (left === 0 || (deals && deals.length < 3)) return null;
   const hms = left === null ? ['--', '--', '--'] : [Math.floor(left / 3600), Math.floor((left % 3600) / 60), left % 60].map((n) => String(n).padStart(2, '0'));
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-labelledby={`sec-${s.id}`}>
-      <div className="overflow-hidden rounded-2xl bg-white">
-        <div className="flex items-center gap-x-3 border-b border-line px-3 py-3 sm:gap-x-4 lg:px-6">
-          <h2 id={`sec-${s.id}`} className="flex shrink-0 items-center gap-1.5 text-[18px] font-bold tracking-tight text-crimson lg:text-[22px]">
+    <section className={`${WRAP} mt-12 lg:mt-16`} aria-labelledby={`sec-${s.id}`}>
+      <div>
+        <div className="mb-5 flex items-center gap-x-3 sm:gap-x-4">
+          <h2 id={`sec-${s.id}`} className="display flex shrink-0 items-center gap-1.5 text-[32px] text-crimson lg:text-[40px]">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></svg>{s.title}
           </h2>
           <div className="flex items-center gap-2 text-sm text-slate" aria-live="off">
@@ -317,7 +327,7 @@ function Flash({ s }: { s: HomeSection }) {
           <span className="flex-1" />
           <More href="/deals"><span className="hidden sm:inline">Shop all deals</span><span className="sm:hidden">All</span></More>
         </div>
-        <div className="-mx-0 flex snap-x gap-3 overflow-x-auto p-3 lg:grid lg:grid-cols-6 lg:gap-4 lg:overflow-visible lg:p-5">
+        <div className="no-bar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9 lg:overflow-visible lg:px-0">
           {(deals ?? Array.from({ length: 6 }, () => null)).map((d, k) => (
             <div key={d?.id ?? k} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
               {d ? (
@@ -342,7 +352,7 @@ function Stores({ s }: { s: HomeSection }) {
   if (stores && !stores.length) return null;
   return (
     <Panel s={s} action={<More href={s.module ? `/shop?module=${s.module}` : '/shop'}>All stores</More>}>
-      <div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
+      <div className={`no-bar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 lg:mx-0 lg:grid lg:gap-x-6 lg:gap-y-9 lg:overflow-visible lg:px-0 ${stores && stores.length < 3 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
         {(stores ?? Array.from({ length: 4 }, () => null)).map((st, k) => (
           <div key={st?.id ?? k} className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto">{st ? <StoreCard s={st} /> : <StoreCardSkeleton />}</div>
         ))}
@@ -355,7 +365,7 @@ function Strip({ data }: { data: HomeData | null }) {
   const list = data?.promotions.strip ?? [];
   if (!list.length) return null;
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6" aria-label="Promotions">
+    <section className={`${WRAP} mt-12 lg:mt-16`} aria-label="Promotions">
       <div className={`grid gap-4 ${list.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {list.slice(0, 4).map((p) => {
           const bg = p.bgColor ?? '#10284A';
@@ -364,7 +374,7 @@ function Strip({ data }: { data: HomeData | null }) {
             <PromoLink key={p.id} p={p} className="relative flex min-h-[120px] items-center gap-5 overflow-hidden rounded-2xl p-5 lg:p-7" style={{ background: bg, color: fg }}>
               <div className="relative z-10 flex-1">
                 {p.sponsored && <div className="mb-1.5"><SponsoredTag light /></div>}
-                <div className="text-xl font-bold leading-tight lg:text-2xl">{p.title}</div>
+                <div className="display text-[28px] lg:text-[34px]">{p.title}</div>
                 {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
                 {p.ctaLabel && p.linkUrl && <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold underline underline-offset-4">{p.ctaLabel}</span>}
               </div>
@@ -378,97 +388,79 @@ function Strip({ data }: { data: HomeData | null }) {
 }
 
 function Tiles({ data }: { data: HomeData | null }) {
-  const parcel = data?.modules.find((m) => m.kind === 'parcel' && m.active);
   const name = data?.business.name ?? 'Xaritoo';
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-6 lg:px-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        {parcel && (
-          <Link href="/parcel" className="flex items-center gap-4 rounded-2xl bg-ink p-5 text-white lg:p-7">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-ink"><IconBox className="h-7 w-7" /></span>
-            <span className="flex-1">
-              <span className="block text-lg font-bold">Send a parcel</span>
-              <span className="block text-sm text-white/75">See the price first, then track the rider live.</span>
-            </span>
-            <IconArrow className="h-5 w-5 shrink-0" />
-          </Link>
-        )}
-        <Link href="/vendor" className="flex items-center gap-4 rounded-2xl bg-brand p-5 text-ink lg:p-7">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white"><IconStore className="h-7 w-7" /></span>
-          <span className="flex-1">
-            <span className="block text-lg font-bold">Sell on {name}</span>
-            <span className="block text-sm text-ink/80">Restaurants, marts and shops welcome. No setup fee.</span>
-          </span>
-          <IconArrow className="h-5 w-5 shrink-0" />
-        </Link>
+    <section className="mt-14 bg-ink text-white lg:mt-20">
+      <div className={`${WRAP} grid gap-x-16 gap-y-10 py-12 md:grid-cols-2 lg:py-16`}>
+        {[
+          { href: '/vendor', title: `Sell on ${name}`, text: 'List your shop, restaurant or service and take orders from your whole city. There is no setup fee.', cta: 'Open your shop' },
+          { href: '/rider', title: 'Ride and earn', text: 'Deliver near home in the hours you choose. You keep most of every delivery fee, and all of your tips.', cta: 'Become a rider' },
+        ].map((x) => (
+          <div key={x.href} className="max-w-[46ch]">
+            <h2 className="display text-[36px] lg:text-[44px]">{x.title}</h2>
+            <p className="mt-2 text-[16px] text-white/80">{x.text}</p>
+            <Link href={x.href} className="btn-primary mt-5 px-6 py-3 text-[16px]">{x.cta}</Link>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-/** Products this visitor opened lately, kept only in their browser. */
-function RecentlyViewed() {
+/** Products this visitor opened lately, kept only in their browser. Anything no longer on sale here is left out. */
+function RecentlyViewed({ hits }: { hits: Hits | null }) {
   const viewed = useViewed();
   const [hidden, setHidden] = useState(false);
-  if (hidden || viewed.length < 2) return null;
+  const now = new Map((hits?.items ?? []).map((i) => [i.id, i]));
+  const list = viewed.map((v) => now.get(v.id)).filter((x): x is ProductHit => !!x);
+  if (hidden || list.length < 3) return null;
   return (
-    <Panel s={{ id: 'viewed', kind: 'products', title: 'Recently viewed', active: true }}
-      action={<button className="text-sm font-semibold text-slate hover:text-ink" onClick={() => { clearViewed(); setHidden(true); }}>Clear</button>}>
-      <ul className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1">
-        {viewed.slice(0, 12).map((p) => <li key={p.id} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[15.5%]"><ProductCard p={p} /></li>)}
+    <Panel s={{ id: 'viewed', title: 'You looked at' }}
+      action={<button className="pb-1 text-[15px] font-semibold text-slate hover:text-ink" onClick={() => { clearViewed(); setHidden(true); }}>Clear</button>}>
+      <ul className="no-bar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:gap-5 lg:px-0">
+        {list.slice(0, 12).map((p) => <li key={p.id} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[18.4%]"><ProductCard p={p} /></li>)}
       </ul>
     </Panel>
   );
 }
 
+/** How ordering works here, in plain words. */
 function Trust() {
   const points = [
-    { icon: IconWallet, t: 'Pay your way', d: 'eSewa, Khalti, wallet or cash' },
-    { icon: IconShield, t: 'Handover code', d: 'Riders hand it only to you' },
-    { icon: IconBike, t: 'Live tracking', d: 'Watch your rider on the map' },
-    { icon: IconStore, t: 'Local stores', d: 'Shops from your own city' },
+    { t: 'Pay at the door', d: 'Pay in cash when your order arrives.' },
+    { t: 'A code only you have', d: 'The rider hands over your order when you give the code.' },
+    { t: 'See the rider coming', d: 'Follow your order on the map from the store to you.' },
   ];
   return (
-    <section className="mx-auto mt-4 max-w-[1280px] px-3 lg:mt-5 lg:px-6" aria-label="Why order on Xaritoo">
-      <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-4">
-        {points.map((x) => (
-          <li key={x.t} className="flex items-center gap-3 rounded-2xl bg-white p-3.5 lg:p-5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-text lg:h-12 lg:w-12"><x.icon className="h-5 w-5 lg:h-6 lg:w-6" /></span>
-            <span className="min-w-0"><span className="block text-[14px] font-bold leading-tight lg:text-[15px]">{x.t}</span><span className="mt-0.5 block text-[12px] leading-snug text-slate lg:text-[13px]">{x.d}</span></span>
-          </li>
-        ))}
+    <section className={`${WRAP} mt-10 lg:mt-12`} aria-label="How ordering works">
+      <ul className="grid gap-x-10 gap-y-4 border-y border-line py-5 sm:grid-cols-3">
+        {points.map((x) => <li key={x.t} className="text-[15px] leading-snug"><b className="block text-[17px]">{x.t}</b><span className="text-slate">{x.d}</span></li>)}
       </ul>
     </section>
   );
 }
 
-/** Picture tiles for the item categories stores use, biggest first. Each opens a search. */
+/** One row of picture tiles for the biggest item categories that have a photo. Each opens a search. */
 function Categories({ s, hits }: { s: HomeSection; hits: Hits | null }) {
-  const groups = hits ? (() => {
-    const by = new Map<string, { name: string; count: number; image: string | null }>();
-    for (const i of hits.items) {
-      const name = i.categoryName?.trim();
-      if (!name || /^(other|others|misc|general)$/i.test(name)) continue;
-      const k = name.toLowerCase();
-      const g = by.get(k);
-      if (g) { g.count++; g.image ??= i.imageUrl; } else by.set(k, { name, count: 1, image: i.imageUrl });
-    }
-    return [...by.values()].sort((a, b) => b.count - a.count).slice(0, s.limit ?? 16);
-  })() : null;
-  if (groups && groups.length < 4) return null;
+  const by = new Map<string, { name: string; count: number; image: string | null }>();
+  for (const i of hits?.items ?? []) {
+    const name = i.categoryName?.trim();
+    if (!name || /^(other|others|misc|general)$/i.test(name)) continue;
+    const g = by.get(name.toLowerCase());
+    if (g) { g.count++; g.image ??= i.imageUrl; } else by.set(name.toLowerCase(), { name, count: 1, image: i.imageUrl });
+  }
+  const groups = [...by.values()].filter((g) => g.image).sort((a, b) => b.count - a.count).slice(0, Math.min(s.limit ?? 8, 8));
+  // With few categories the filter above the products already does this job.
+  if (by.size < 12 || groups.length < 6) return null;
   return (
     <Panel s={s} action={<More href="/search">Browse all</More>}>
-      <ul className="grid grid-cols-4 gap-x-2.5 gap-y-4 sm:grid-cols-6 lg:grid-cols-8 lg:gap-x-4 lg:gap-y-5">
-        {(groups ?? Array.from({ length: 8 }, () => null)).map((g, k) => (
-          <li key={g?.name ?? k} className={k >= 8 ? 'hidden sm:block' : undefined}>
-            {g ? (
-              <Link href={`/search?q=${encodeURIComponent(g.name)}`} className="group block text-center">
-                <span className="block aspect-square overflow-hidden rounded-2xl border border-line bg-bg">
-                  {g.image ? <img src={thumb(g.image, 240)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.06]" /> : <Cover name={g.name} />}
-                </span>
-                <span className="mt-1.5 block truncate text-[12px] font-semibold leading-tight group-hover:text-brand-text lg:text-[13px]">{g.name}</span>
-              </Link>
-            ) : <><span className="skeleton block aspect-square rounded-2xl" /><span className="skeleton mx-auto mt-1.5 block h-3 w-3/4" /></>}
+      <ul className="no-bar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-8 lg:gap-4 lg:px-0">
+        {groups.map((g) => (
+          <li key={g.name} className="w-[120px] shrink-0 lg:w-auto">
+            <Link href={`/search?q=${encodeURIComponent(g.name)}`} className="group block">
+              <span className="plate block aspect-square overflow-hidden rounded-xl"><img src={thumb(g.image, 240)} alt="" loading="lazy" className="h-full w-full object-cover" /></span>
+              <span className="mt-2 block text-[15px] font-medium leading-tight group-hover:underline group-hover:underline-offset-2">{g.name}</span>
+            </Link>
           </li>
         ))}
       </ul>
@@ -496,7 +488,7 @@ function RankRow({ p, note }: { p: ProductHit; note: ReactNode }) {
 }
 
 /** A feature card beside two short lists: best rated, and biggest price cuts. */
-function Ranked({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
+function Ranked({ s, hits }: { s: HomeSection; hits: Hits | null }) {
   if (!hits) return null;
   const rated = hits.items.filter((i) => (i.ratingCount ?? 0) > 0)
     .sort((a, b) => b.ratingSum! / b.ratingCount! - a.ratingSum! / a.ratingCount! || b.ratingCount! - a.ratingCount!).slice(0, 3);
@@ -507,20 +499,13 @@ function Ranked({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
     : { title: 'New in', list: fresh, note: (p: ProductHit) => p.storeName };
   const second = { title: 'Biggest savings', list: savings, note: (p: ProductHit) => <span className="font-semibold text-crimson">{Math.round(pct(p) * 100)}% off at {p.storeName}</span> };
   if (first.list.length < 2 || second.list.length < 2) return null;
-  const food = data?.modules.find((m) => m.slug === 'food' && m.active);
   return (
     <Panel s={s} tone="#E3F1E6">
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr_1fr] lg:gap-5">
-        <div className="relative flex min-h-[200px] flex-col justify-end overflow-hidden rounded-2xl bg-ink p-6 text-white">
-          <svg aria-hidden viewBox="0 0 300 120" className="absolute inset-x-0 top-0 w-full opacity-[.16]" preserveAspectRatio="none"><path d="M0 120 L60 50 L95 75 L150 10 L190 55 L220 35 L300 100 L300 0 L0 0 Z" fill="#FA812F" /></svg>
-          <p className="relative text-[13px] font-semibold text-brand">Rated by your neighbours</p>
-          <p className="relative mt-1 text-[24px] font-bold leading-tight">The dishes and buys your city keeps ordering.</p>
-          <Link href={food ? moduleHref(food) : '/shop'} className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-ink">Order now <IconArrow className="h-4 w-4" /></Link>
-        </div>
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
         {[first, second].map((col) => (
           <div key={col.title}>
-            <h3 className="mb-2.5 px-1 text-[16px] font-bold">{col.title}</h3>
-            <ul className="space-y-2.5">{col.list.map((p) => <RankRow key={p.id} p={p} note={col.note(p)} />)}</ul>
+            <h3 className="mb-3 text-[18px] font-bold">{col.title}</h3>
+            <ul className="space-y-3">{col.list.map((p) => <RankRow key={p.id} p={p} note={col.note(p)} />)}</ul>
           </div>
         ))}
       </div>
@@ -547,12 +532,12 @@ export default function Home() {
   return (
     <>
       <Header />
-      <main className="pb-10">
+      <main className="white-page">
         <h1 className="sr-only">{data?.business.name ?? 'Xaritoo'}: food, groceries, shopping and parcel delivery in Nepal</h1>
         {sections.map((s) => {
           switch (s.kind) {
             case 'hero': return <Hero key={s.id} data={data} hits={hits} />;
-            case 'modules': return <div key={s.id}><Modules s={s} data={data} /><RecentlyViewed /></div>;
+            case 'modules': return <Modules key={s.id} s={s} data={data} />;
             case 'flash': return <Flash key={s.id} s={s} />;
             case 'offers': return <Offers key={s.id} s={s} hits={hits} data={data} />;
             case 'stores': return <Stores key={s.id} s={s} />;
@@ -561,10 +546,11 @@ export default function Home() {
             case 'tiles': return <Tiles key={s.id} data={data} />;
             case 'trust': return <Trust key={s.id} />;
             case 'categories': return <Categories key={s.id} s={s} hits={hits} />;
-            case 'ranked': return <Ranked key={s.id} s={s} hits={hits} data={data} />;
+            case 'ranked': return <Ranked key={s.id} s={s} hits={hits} />;
             default: return null;
           }
         })}
+        <RecentlyViewed hits={hits} />
       </main>
       <Footer />
     </>

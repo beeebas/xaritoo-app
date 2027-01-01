@@ -8,31 +8,19 @@ import { api } from '@/lib/api';
 import { useLocation } from '@/lib/hooks';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import type { StoreCard as Store } from '@/lib/types';
-import { ModuleIcon, PromoLink, SponsoredTag, deepen, inkOn, useHome } from '@/lib/content';
+import { PromoLink, SponsoredTag, inkOn, useHome } from '@/lib/content';
+import { splitModules, useNearbyStores } from '@/lib/live';
 
 
 type Resolve = { zone: { id: number; name: string } | null; modules: { id: number; slug: string; name: string; kind: string }[] };
 
-function ModIcon({ slug, className }: { slug: string; className?: string }) {
-  const { data } = useHome();
-  return <ModuleIcon icon={data?.modules.find((m) => m.slug === slug)?.icon ?? null} className={className} />;
-}
-
-/** The chosen service's colour band, tagline and the owner's banners for it. */
+/** The owner's banners for the chosen service. */
 function ModuleTop({ slug }: { slug: string }) {
   const { data } = useHome(slug);
-  const m = data?.module;
   const promos = data?.promotions.module ?? [];
-  if (!m) return null;
+  if (!promos.length) return null;
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-4 rounded-2xl p-5" style={{ background: m.color ?? '#ECEFF3', color: deepen(m.color) }}>
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/70"><ModuleIcon icon={m.icon} className="h-7 w-7" /></span>
-        <div className="min-w-0">
-          <h2 className="text-xl font-bold leading-tight text-ink">{m.name}</h2>
-          {m.tagline && <p className="text-sm text-ink/75">{m.tagline}</p>}
-        </div>
-      </div>
+    <div>
       {!!promos.length && (
         <div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0">
           {promos.slice(0, 4).map((p) => {
@@ -74,6 +62,8 @@ function Home() {
   const loc = useLocation();
   const [info, setInfo] = useState<Resolve | null>(null);
   const [module, setModule] = useState<string | null>(null);
+  const nearby = useNearbyStores();
+  const { data: home } = useHome();
   const [stores, setStores] = useState<Store[] | null>(null);
   const [q, setQ] = useState('');
   const [typed, setTyped] = useState('');
@@ -82,18 +72,18 @@ function Home() {
   useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
 
   useEffect(() => {
-    if (!loc) return;
+    if (!loc || !nearby) return;
     setInfo(null);
     api<Resolve>(`/zones/resolve?lat=${loc.lat}&lng=${loc.lng}`).then((r) => {
       setInfo(r);
-      const first = r.modules.find((m) => m.kind === 'goods');
+      const first = splitModules(r.modules.filter((m) => m.kind !== 'parcel'), nearby).open[0] ?? r.modules.find((m) => m.kind === 'goods');
       const wanted = params.get('module');
       setModule((cur) => {
         if (wanted && r.modules.some((m) => m.slug === wanted)) return wanted;
         return cur && r.modules.some((m) => m.slug === cur) ? cur : first?.slug ?? null;
       });
     });
-  }, [loc, params]);
+  }, [loc, params, nearby]);
 
   useEffect(() => {
     if (!loc || !module || !info?.zone) return;
@@ -102,6 +92,11 @@ function Home() {
   }, [loc, module, info, q]);
 
   if (!loc || !info) return <Spinner />;
+  const goods = info.modules.filter((m) => m.kind !== 'parcel');
+  const { open } = splitModules(goods, nearby);
+  // The chosen service always keeps its tab, even with no store yet, so a shared link still makes sense.
+  const tabs = goods.filter((m) => open.includes(m) || m.slug === module);
+  const current = home?.modules.find((m) => m.slug === module);
   if (!info.zone) {
     return (
       <div className="space-y-4">
@@ -111,46 +106,44 @@ function Home() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-bold tracking-tight lg:text-[28px]">What would you like today?</h1>
-          <p className="mt-0.5 text-slate">Stores delivering in {info.zone.name}.</p>
-        </div>
+    <div className="white-page space-y-7">
+      <div>
+        <h1 className="display text-[38px] lg:text-[52px]">{current?.name ?? 'Stores'}</h1>
+        <p className="mt-1 text-[16px] text-slate">{current?.tagline ? `${current.tagline}. ` : ''}Delivering in {info.zone.name}.</p>
       </div>
 
-      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0">
-        {info.modules.map((m) =>
-          m.kind === 'parcel' ? (
-            <Link key={m.id} href="/parcel" className="flex shrink-0 items-center gap-2 rounded-full bg-white py-2 pl-2 pr-4 text-[15px] font-semibold">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-brand-text"><ModIcon slug={m.slug} className="h-5 w-5" /></span>{m.name}
-            </Link>
-          ) : (
-            <button key={m.id} onClick={() => setModule(m.slug)} aria-pressed={module === m.slug}
-              className={`flex shrink-0 items-center gap-2 rounded-full py-2 pl-2 pr-4 text-[15px] font-semibold transition ${module === m.slug ? 'bg-ink text-white' : 'bg-white text-ink'}`}>
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full ${module === m.slug ? 'bg-brand text-ink' : 'bg-brand-soft text-brand-text'}`}><ModIcon slug={m.slug} className="h-5 w-5" /></span>{m.name}
-            </button>
-          ),
-        )}
+      <div className="no-bar -mx-3 flex gap-6 overflow-x-auto border-b border-line px-3 lg:mx-0 lg:px-0">
+        {tabs.map((m) => (
+          <button key={m.id} onClick={() => setModule(m.slug)} aria-pressed={module === m.slug}
+            className={`-mb-px flex shrink-0 items-center gap-2 border-b-[3px] pb-3 pt-1 text-[17px] font-semibold ${module === m.slug ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>{m.name}</button>
+        ))}
       </div>
 
       {module && (
         <>
           <ModuleTop slug={module} />
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <input className="input rounded-full py-3 text-base lg:max-w-md" placeholder="Search restaurants and stores" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search stores" />
-            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0" role="group" aria-label="Sort stores">
-              {SORTS.map(([k, label]) => (
-                <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${sort === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}>{label}</button>
-              ))}
-              <button aria-pressed={openOnly} onClick={() => setOpenOnly((v) => !v)}
-                className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${openOnly ? 'border-success bg-[#E7F6EC] text-success' : 'border-line bg-white text-ink hover:border-ink'}`}>Open now</button>
+          {(q || typed || (stores?.length ?? 0) > 3) && (
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <input className="input py-3 text-base lg:max-w-md" placeholder="Search stores" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Search stores" />
+              <div className="no-bar -mx-3 flex gap-2 overflow-x-auto px-3 lg:mx-0 lg:px-0" role="group" aria-label="Sort stores">
+                {SORTS.map(([k, label]) => (
+                  <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}
+                    className={`h-10 shrink-0 rounded-[10px] border px-4 text-[15px] font-medium ${sort === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}>{label}</button>
+                ))}
+                <button aria-pressed={openOnly} onClick={() => setOpenOnly((v) => !v)}
+                  className={`h-10 shrink-0 rounded-[10px] border px-4 text-[15px] font-medium ${openOnly ? 'border-success bg-[#E7F6EC] text-success' : 'border-line bg-white text-ink hover:border-ink'}`}>Open now</button>
+              </div>
             </div>
-          </div>
-          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? <Empty>{q ? `No stores match "${q}".` : 'No stores here yet. New stores join every week.'}</Empty> : (
+          )}
+          {!stores ? <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? (q ? <Empty>No stores match &ldquo;{q}&rdquo;.</Empty> : (
+            <div className="max-w-[52ch] py-6">
+              <h2 className="display text-[30px]">No {current?.name.toLowerCase() ?? ''} stores in this city yet</h2>
+              <p className="mt-2 text-[16px] text-slate">Know a good one, or run one yourself? Listing a store is free.</p>
+              <Link href="/vendor" className="btn-primary mt-5 px-6 py-3 text-[16px]">Open your shop</Link>
+            </div>
+          )) : (
             arrange(stores, sort, openOnly).length ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
                 {arrange(stores, sort, openOnly).map((s) => <StoreCard key={s.id} s={s} />)}
               </div>
             ) : <Empty>No stores are open right now. Turn off &ldquo;Open now&rdquo; to see all of them.</Empty>

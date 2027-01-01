@@ -23,7 +23,7 @@ export function PageHead({ title, text, tint = TINT.apricot, action, children }:
       <Ridge color={tint} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-bold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
+          <h1 className="display text-[34px] lg:text-[44px]">{title}</h1>
           {text && <p className="mt-1 max-w-[60ch] text-[15px] text-ink/70">{text}</p>}
         </div>
         {action}
@@ -40,7 +40,7 @@ export function TintPanel({ tint, title, action, children, className = '' }: { t
       {tint && <Ridge color={tint} />}
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-3 px-1 sm:mb-4">
-          {title && <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">{title}</h2>}
+          {title && <h2 className="display text-[34px] lg:text-[44px]">{title}</h2>}
           {action}
         </div>
       )}

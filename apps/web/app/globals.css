@@ -1,5 +1,11 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/500.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource-variable/anek-devanagari/wdth.css";
 
 /* Xaritoo Brand Kit v1.0 tokens (docs/brand/xaritoo-tokens.css).
    --brand is the official Xaritoo Orange; admins can override it from Settings.
@@ -36,7 +42,7 @@
 
 @theme inline {
   --font-sans: "Mukta", "Noto Sans Devanagari", Arial, sans-serif;
-  --font-display: "Anek Latin", "Anek Devanagari", "Mukta", sans-serif;
+  --font-display: "Anek Latin Variable", "Anek Devanagari Variable", "Mukta", sans-serif;
   --color-crimson: #c8102e;
   --color-brand: var(--brand);
   --color-brand-deep: var(--brand-deep);
@@ -56,8 +62,16 @@
 }
 
 html { font-family: "Mukta", "Noto Sans Devanagari", Arial, sans-serif; font-size: 17px; }
-.display { font-family: "Anek Latin", "Anek Devanagari", sans-serif; font-stretch: 80%; letter-spacing: -0.01em; }
-.display-ne { font-family: "Anek Devanagari", sans-serif; font-stretch: 78%; }
+/* Headings and prices: narrow and heavy, like the painted boards over a bazaar shop. */
+.display { font-family: var(--font-display); font-stretch: 80%; font-weight: 700; letter-spacing: -0.005em; line-height: 1.05; }
+.display-ne { font-family: "Anek Devanagari Variable", "Mukta", sans-serif; font-stretch: 78%; font-weight: 700; line-height: 1.12; }
+/* A tinted plate behind product photos. Packshots on white blend into it, so mixed photos sit together. */
+.plate { background: #f1f3f6; }
+.plate > img { mix-blend-mode: multiply; }
+/* Browsing pages are plain white; pages made of panels keep the light grey behind them. */
+body:has(.white-page) { background: #fff; }
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
 body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) { body { padding-bottom: 0; } }
 [lang="ne"], .font-nepali, .deva { font-family: "Mukta", "Noto Sans Devanagari", Mangal, sans-serif; }

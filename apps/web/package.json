@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.2",
+    "@fontsource/mukta": "^6.0.0",
     "leaflet": "^1.9.4",
     "next": "^15.5.31",
     "react": "^19.3.1",

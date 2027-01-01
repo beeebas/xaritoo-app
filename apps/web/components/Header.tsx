@@ -7,6 +7,7 @@ import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
 import { bagCount, useBags } from '@/lib/cart';
 import { useLocation, useMe } from '@/lib/hooks';
+import { splitModules, useNearbyStores } from '@/lib/live';
 import { money, thumb } from '@/lib/format';
 import { itemPath } from '@/lib/slug';
 import { IconCart, IconClock, IconClose, IconMenu, IconSearch, IconStore, IconUser, Logo } from './icons';
@@ -20,14 +21,15 @@ type NavItem = { label: string; href: string | null };
 /** Menu built from the services the owner has switched on (or marked coming soon) in admin. */
 function useNav(): NavItem[] {
   const { data } = useHome();
-  const mods = data?.modules ?? [];
-  // Coming-soon services stay out of the top bar (they show on the home page and footer) so it fits one line.
+  const stores = useNearbyStores();
+  // Only services with a store in this city. Empty ones are named on the home page, not linked from the menu.
+  const { open } = splitModules(data?.modules ?? [], stores);
   return [
-    { label: 'Home', href: '/' },
-    ...mods.filter((m) => m.active).map((m) => ({ label: m.kind === 'parcel' ? 'Parcel' : m.name, href: moduleHref(m) })),
+    ...open.map((m) => ({ label: m.kind === 'parcel' ? 'Parcel' : m.name, href: moduleHref(m) })),
     { label: 'All stores', href: '/shop' },
     { label: 'Deals', href: '/deals' },
-  ];}
+  ];
+}
 
 /** The owner's announcement bar. Dismissing hides this text only; a new message shows again. */
 function Announcement() {
@@ -43,7 +45,7 @@ function Announcement() {
   const text = <span className="text-white/90">{a.text}</span>;
   return (
     <div className="bg-ink text-white">
-      <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-1.5 text-[13px] lg:px-6">
+      <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-1.5 text-[13px] lg:px-6">
         <p className="flex-1 text-center">
           {a.linkUrl ? <Link href={a.linkUrl} className="underline-offset-2 hover:underline">{text}</Link> : text}
         </p>
@@ -73,7 +75,7 @@ function NavLinks({ nav, module }: { nav: NavItem[]; module: string | null }) {
       {nav.map((n) =>
         n.href ? (
           <Link key={n.label} href={n.href} aria-current={isActive(n.href) ? 'page' : undefined}
-            className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${isActive(n.href) ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>
+            className={`whitespace-nowrap border-b-[3px] px-3 py-2.5 text-[16px] font-medium first:-ml-3 ${isActive(n.href) ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>
             {n.label}
           </Link>
         ) : (
@@ -90,7 +92,7 @@ function NavLinksLive({ nav }: { nav: NavItem[] }) {
 }
 
 const RECENT_KEY = 'xr.recent.v1';
-const POPULAR = ['Momo', 'Rice', 'Eggs', 'Tea', 'Chicken', 'Shoes'];
+const POPULAR = ['Shampoo', 'Sunscreen', 'Face wash', 'Maid', 'Tuition', 'Plumber'];
 type Suggest = { stores: { id: number; name: string; address: string; logoUrl: string | null }[]; items: { id: number; name: string; storeName: string; imageUrl: string | null; price: number; discountPrice: number | null }[] };
 
 function readRecent(): string[] {
@@ -172,7 +174,7 @@ function SearchBox({ className = '' }: { className?: string }) {
   };
 
   return (
-    <form ref={box} role="search" onSubmit={submit} className={`relative flex h-11 items-center rounded-full border-2 border-brand bg-white focus-within:shadow-[0_0_0_4px_var(--brand-soft)] ${className}`}>
+    <form ref={box} role="search" onSubmit={submit} className={`relative flex h-11 items-center rounded-[10px] border-2 border-ink bg-white focus-within:border-brand focus-within:shadow-[0_0_0_4px_var(--brand-soft)] ${className}`}>
       <label htmlFor="global-search" className="sr-only">Search stores and items</label>
       <input
         id="global-search"
@@ -187,11 +189,11 @@ function SearchBox({ className = '' }: { className?: string }) {
         onFocus={() => { setRecent(readRecent()); setOpen(true); }}
         onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(-1); }}
         onKeyDown={onKey}
-        placeholder="Search momo, rice, shoes, stores…"
+        placeholder="Search products, services and stores"
         className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-slate focus-visible:outline-none"
         maxLength={60}
       />
-      <button type="submit" className="mr-1 flex h-8 w-12 items-center justify-center rounded-full bg-brand text-ink" aria-label="Search"><IconSearch className="h-4 w-4" /></button>
+      <button type="submit" className="mr-1 flex h-8 w-11 items-center justify-center rounded-md bg-brand text-ink" aria-label="Search"><IconSearch className="h-4 w-4" /></button>
       {open && (
         <div id="search-suggest" role="listbox" className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-white p-2 shadow-[0_18px_40px_rgba(16,40,74,.16)] animate-[fade_.12s_ease]">
           {!typing && recent.length > 0 && (
@@ -210,7 +212,7 @@ function SearchBox({ className = '' }: { className?: string }) {
           {typing && hits && !hits.stores.length && !hits.items.length && <p className="px-3 py-2 text-sm text-slate">No quick matches. Press Enter to search everything.</p>}
           {!typing && (
             <div className="px-3 pb-2 pt-2">
-              <div className="mb-2 text-xs font-semibold text-slate">Popular right now</div>
+              <div className="mb-2 text-xs font-semibold text-slate">Try searching for</div>
               <div className="flex flex-wrap gap-2">
                 {POPULAR.map((p) => <button type="button" key={p} onClick={() => searchFor(p)} className="rounded-full bg-bg px-3 py-1.5 text-sm hover:bg-brand-soft">{p}</button>)}
               </div>
@@ -255,10 +257,10 @@ export default function Header() {
     <>
       <Announcement />
       <header className="sticky top-0 z-30 bg-white shadow-[0_1px_0_var(--line)]">
-        <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-2.5 lg:gap-8 lg:px-6 lg:py-3.5">
+        <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-2.5 lg:gap-8 lg:px-6 lg:py-3.5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Xaritoo home">
             {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-9 w-9 rounded-full lg:h-10 lg:w-10" /> : <Logo className="h-9 w-9 lg:h-10 lg:w-10" />}
-            <span className="text-[22px] font-bold tracking-tight">{biz?.name ?? 'Xaritoo'}</span>
+            <span className="display text-[28px] lg:text-[32px]">{biz?.name ?? 'Xaritoo'}</span>
           </Link>
 
 
@@ -304,15 +306,15 @@ export default function Header() {
         </div>
 
         <nav aria-label="Sections" className="hidden border-t border-line lg:block">
-          <div className="mx-auto flex max-w-[1280px] items-center gap-1 px-6 text-sm">
+          <div className="mx-auto flex max-w-[1320px] items-center gap-1 px-6 text-sm">
             <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             <Suspense fallback={<NavLinks nav={NAV} module={null} />}>
               <NavLinksLive nav={NAV} />
             </Suspense>
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <Link href="/vendor" className="whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
-              <Link href="/rider" className="hidden whitespace-nowrap px-3 py-3 font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
+            <div className="ml-auto -mr-3 flex shrink-0 items-center gap-1">
+              <Link href="/vendor" className="whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-[16px] font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
+              <Link href="/rider" className="hidden whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-[16px] font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
               {me?.role === 'admin' && <Link href="/admin" className="px-3 py-3 font-semibold text-brand-text">Admin</Link>}
               {me && <button className="px-3 py-3 font-medium text-slate hover:text-ink" onClick={() => setTokens(null)}>Log out</button>}
             </div>

@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { money, priceText, thumb } from '@/lib/format';
-import { IconStore } from './icons';
 import { itemPath } from '@/lib/slug';
 import { HeartButton } from '@/lib/favorites';
 import Cover from '@/components/Cover';
@@ -27,27 +26,26 @@ export function quickAction(p: ProductHit): { kind: 'add'; qty: number } | { kin
 const Plus = () => <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
 
 /** Add button, or a quantity stepper once the item is in the cart. */
-export function QuickAdd({ p, wide = false }: { p: ProductHit; wide?: boolean }) {
+export function QuickAdd({ p }: { p: ProductHit }) {
   const bags = useBags();
   const a = quickAction(p);
   const key = `${p.id}||`;
   const line = bags.find((b) => b.storeId === p.storeId)?.lines.find((l) => l.key === key);
-  const pill = `inline-flex h-9 items-center justify-center gap-1 rounded-full text-[13px] font-bold ${wide ? 'w-full' : 'px-3.5'}`;
-  if (a.kind === 'closed') return <span className={`${pill} bg-bg text-slate`}>Closed</span>;
-  if (a.kind === 'open') return <Link href={itemPath(p)} className={`${pill} border border-ink/15 bg-white text-ink hover:border-ink`}>{a.label}</Link>;
+  if (a.kind === 'closed') return <span className="inline-flex h-10 items-center rounded-full bg-white px-3 text-[13px] font-semibold text-slate">Closed</span>;
+  if (a.kind === 'open') return <Link href={itemPath(p)} aria-label={`${a.label} ${p.name}`} className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-white hover:bg-[#1c3b66]">{a.label}</Link>;
   if (line) {
     return (
-      <div className={`inline-flex h-9 items-center justify-between rounded-full bg-ink text-white ${wide ? 'w-full' : ''}`}>
-        <button className="h-9 w-9 text-lg leading-none" aria-label={`One less ${p.name}`} onClick={() => setQty(p.storeId, key, line.quantity - (line.quantity <= a.qty ? line.quantity : 1))}>−</button>
-        <span className="min-w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{line.quantity}</span>
-        <button className="h-9 w-9 text-lg leading-none" aria-label={`One more ${p.name}`} onClick={() => setQty(p.storeId, key, line.quantity + 1)}>+</button>
+      <div className="inline-flex h-10 items-center rounded-full bg-ink text-white">
+        <button className="h-10 w-10 text-lg leading-none" aria-label={`One less ${p.name}`} onClick={() => setQty(p.storeId, key, line.quantity - (line.quantity <= a.qty ? line.quantity : 1))}>−</button>
+        <span className="min-w-5 text-center text-[15px] font-bold tabular-nums" aria-live="polite">{line.quantity}</span>
+        <button className="h-10 w-10 text-lg leading-none" aria-label={`One more ${p.name}`} onClick={() => setQty(p.storeId, key, line.quantity + 1)}>+</button>
       </div>
     );
   }
   const discounted = p.discountPrice !== null && p.discountPrice < p.price;
   return (
     <button
-      className={`${pill} bg-brand text-ink shadow-[0_4px_12px_rgba(250,129,47,.30)] transition-transform hover:bg-brand-deep active:scale-95`}
+      className={`inline-flex h-10 items-center justify-center gap-1 rounded-full bg-brand text-[14px] font-bold text-ink transition-transform hover:bg-brand-deep active:scale-90 ${a.qty > 1 ? 'px-3.5' : 'w-10'}`}
       aria-label={`Add ${p.name} to cart`}
       onClick={() => {
         for (let n = 0; n < a.qty; n++) {
@@ -55,63 +53,75 @@ export function QuickAdd({ p, wide = false }: { p: ProductHit; wide?: boolean })
         }
       }}
     >
-      <Plus />{a.qty > 1 ? `Add ${a.qty}` : 'Add'}
+      <Plus />{a.qty > 1 ? a.qty : null}
     </button>
   );
 }
 
-/**
- * Item tile for discovery rows. The photo and name open the product page; the button adds it
- * to the cart. Every tile has the same rows, so a row of tiles always lines up.
- */
-export default function ProductCard({ p, deal = false }: { p: ProductHit; deal?: boolean }) {
+/** Lowest price a customer can pay for this item. */
+export const fromPrice = (p: ProductHit) => (p.variations?.length ? Math.min(...p.variations.map((v) => v.price)) : p.discountPrice ?? p.price);
+
+/** Photo on a tinted plate, then name, price and store. The photo and name open the product page. */
+export default function ProductCard({ p, deal = false, showStore = true }: { p: ProductHit; deal?: boolean; showStore?: boolean }) {
   const discounted = p.discountPrice !== null && p.discountPrice < p.price;
   const off = discounted ? Math.round((1 - p.discountPrice! / p.price) * 100) : 0;
   const hasOptions = !!p.variations?.length;
-  const from = hasOptions ? Math.min(...p.variations!.map((v) => v.price)) : p.discountPrice ?? p.price;
   const saving = discounted && !hasOptions ? p.price - p.discountPrice! : 0;
   const rating = p.ratingCount ? p.ratingSum! / p.ratingCount : 0;
+  const unpriced = fromPrice(p) <= 0;
   return (
-    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition-[box-shadow,border-color] hover:border-[#D9DEE6] hover:shadow-[0_8px_24px_rgba(16,40,74,.10)]">
-      <Link href={itemPath(p)} className="flex flex-1 flex-col focus-visible:outline-2 focus-visible:outline-brand">
-        <div className="relative aspect-square overflow-hidden bg-bg">
+    <article className="group relative flex h-full w-full flex-col">
+      <div className="relative">
+        <Link href={itemPath(p)} tabIndex={-1} aria-hidden className="plate block aspect-square overflow-hidden rounded-xl">
           {p.imageUrl
-            ? <img src={thumb(p.imageUrl, 480)} alt={p.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]" loading="lazy" />
+            ? <img src={thumb(p.imageUrl, 480)} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
             : <Cover name={p.name} />}
-          {off > 0 && <span className="absolute left-2 top-2 rounded-md bg-crimson px-1.5 py-0.5 text-[12px] font-bold leading-tight text-white">-{off}%</span>}
-          {p.storeOpen === false && <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1 text-center text-[11px] font-semibold text-white">Store closed now</span>}
+        </Link>
+        {off > 0 && <span className="display absolute left-0 top-3 rounded-r-md bg-crimson px-2 py-1 text-[16px] text-white">{off}% off</span>}
+        <HeartButton kind="item" id={p.id} name={p.name} size="sm" className="absolute right-2 top-2" />
+        <div className="absolute bottom-2 right-2"><QuickAdd p={p} /></div>
+      </div>
+      <Link href={itemPath(p)} className="flex flex-1 flex-col pt-2.5">
+        <h3 className="line-clamp-2 text-[15px] font-medium leading-[1.3] text-ink group-hover:underline group-hover:underline-offset-2">{p.name}</h3>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+          {hasOptions && <span className="text-[13px] text-slate">From</span>}
+          <span className={unpriced ? 'text-[14px] font-semibold text-slate' : 'display text-[22px] text-ink'}>{priceText(fromPrice(p), p.details)}</span>
+          {saving > 0 && <s className="text-[13px] text-slate">{money(p.price)}</s>}
+          {deal && saving > 0 && <span className="text-[13px] font-semibold text-crimson">Save {money(saving)}</span>}
         </div>
-        <div className="flex flex-1 flex-col gap-1 px-3 pt-2.5">
-          <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] font-medium leading-[1.3] text-ink">{p.name}</h3>
-          <div className="flex flex-wrap items-baseline gap-x-1.5">
-            {hasOptions && <span className="text-[12px] text-slate">From</span>}
-            <span className="text-[18px] font-bold leading-tight tracking-tight text-brand-text">{priceText(from, p.details)}</span>
-            {saving > 0 && <s className="text-[12px] text-slate">{money(p.price)}</s>}
-          </div>
-          <div className="min-h-[18px] text-[12px] leading-[18px]">
-            {deal && saving > 0
-              ? <span className="font-semibold text-crimson">Save {money(saving)}</span>
-              : deal && off > 0
-                ? <span className="font-semibold text-crimson">{off}% off today</span>
-                : rating > 0
-                  ? <span className="flex items-center gap-1 text-slate" aria-label={`Rated ${rating.toFixed(1)} out of 5 by ${p.ratingCount} customers`}><span className="text-brand">★</span><b className="font-semibold text-ink">{rating.toFixed(1)}</b> ({p.ratingCount})</span>
-                  : saving > 0 ? <span className="text-crimson">Save {money(saving)}</span> : null}
-          </div>
-          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-slate"><IconStore className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{p.storeName}</span></span>
-        </div>
+        {rating > 0 && <span className="text-[13px] text-slate" aria-label={`Rated ${rating.toFixed(1)} out of 5 by ${p.ratingCount} customers`}><span className="text-brand">★</span> <b className="font-semibold text-ink">{rating.toFixed(1)}</b> ({p.ratingCount})</span>}
+        {showStore && <span className="truncate text-[13px] text-slate">{p.storeOpen === false ? `${p.storeName}, closed now` : p.storeName}</span>}
       </Link>
-      <HeartButton kind="item" id={p.id} name={p.name} size="sm" className="absolute right-2 top-2" />
-      <div className="px-3 pb-3 pt-2.5"><QuickAdd p={p} wide /></div>
+    </article>
+  );
+}
+
+/** A bookable service as a wide row: what it is, who does it, the price and a Book button. */
+export function ServiceRow({ p }: { p: ProductHit }) {
+  const unpriced = fromPrice(p) <= 0;
+  return (
+    <article className="group flex gap-4 sm:gap-5">
+      <Link href={itemPath(p)} tabIndex={-1} aria-hidden className="block h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-bg sm:h-36 sm:w-40">
+        {p.imageUrl ? <img src={thumb(p.imageUrl, 480)} alt="" loading="lazy" className="h-full w-full object-cover" /> : <Cover name={p.name} />}
+      </Link>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Link href={itemPath(p)} className="line-clamp-2 text-[16px] font-semibold leading-snug group-hover:underline group-hover:underline-offset-2 sm:text-[17px]">{p.name}</Link>
+        <p className="mt-0.5 text-[14px] text-slate">{p.storeName}</p>
+        <div className="mt-auto flex items-center justify-between gap-3 pt-2">
+          <span className={unpriced ? 'text-[14px] font-semibold text-slate' : 'display text-[24px]'}>{priceText(fromPrice(p), p.details)}</span>
+          <QuickAdd p={p} />
+        </div>
+      </div>
     </article>
   );
 }
 
 export function ProductCardSkeleton() {
   return (
-    <div aria-hidden>
-      <div className="skeleton aspect-square rounded-2xl" />
+    <div aria-hidden className="w-full">
+      <div className="skeleton aspect-square" />
       <div className="skeleton mt-2.5 h-3.5 w-4/5" />
-      <div className="skeleton mt-1.5 h-3 w-1/2" />
+      <div className="skeleton mt-1.5 h-5 w-1/3" />
     </div>
   );
 }
