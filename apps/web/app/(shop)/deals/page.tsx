@@ -71,14 +71,14 @@ export default function DealsPage() {
 
       {!!data?.coupons.length && (
         <section aria-labelledby="codes">
-          <h2 id="codes" className="display mb-4 text-[30px]">Codes to use at checkout</h2>
+          <h2 id="codes" className="display mb-4 text-[21px]">Codes to use at checkout</h2>
           <ul className="grid gap-3 md:grid-cols-2">{data.coupons.map((c) => <CouponCard key={c.code} c={c} />)}</ul>
         </section>
       )}
 
       <section aria-labelledby="items">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="items" className="display text-[30px]">Discounted items</h2>
+          <h2 id="items" className="display text-[21px]">Discounted items</h2>
           <div className="flex gap-2" role="group" aria-label="Minimum discount">
             {[0, 10, 20, 30].map((n) => (
               <button key={n} onClick={() => setMin(n)} aria-pressed={min === n}
@@ -89,11 +89,11 @@ export default function DealsPage() {
           </div>
         </div>
         {!shown ? (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9">{Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{Array.from({ length: 12 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
         ) : !shown.length ? (
           <Empty>No discounts {min ? `of ${min}% or more ` : ''}near you right now. <Link className="link" href="/shop">Browse stores</Link></Empty>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9">{shown.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>)}</ul>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{shown.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>)}</ul>
         )}
       </section>
     </div>

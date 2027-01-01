@@ -6,7 +6,7 @@ import { FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import { moduleHref, useHome } from '@/lib/content';
 import { api, setTokens } from '@/lib/api';
 import { bagCount, useBags } from '@/lib/cart';
-import { useLocation, useMe } from '@/lib/hooks';
+import { CITIES, pickCity, useLocation, useMe } from '@/lib/hooks';
 import { splitModules, useNearbyStores } from '@/lib/live';
 import { money, thumb } from '@/lib/format';
 import { itemPath } from '@/lib/slug';
@@ -44,7 +44,7 @@ function Announcement() {
   if (!a?.active || !a.text || hidden) return null;
   const text = <span className="text-white/90">{a.text}</span>;
   return (
-    <div className="bg-ink text-white">
+    <div className="bg-[#0b1d37] text-white">
       <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-1.5 text-[13px] lg:px-6">
         <p className="flex-1 text-center">
           {a.linkUrl ? <Link href={a.linkUrl} className="underline-offset-2 hover:underline">{text}</Link> : text}
@@ -75,7 +75,7 @@ function NavLinks({ nav, module }: { nav: NavItem[]; module: string | null }) {
       {nav.map((n) =>
         n.href ? (
           <Link key={n.label} href={n.href} aria-current={isActive(n.href) ? 'page' : undefined}
-            className={`whitespace-nowrap border-b-[3px] px-3 py-2.5 text-[16px] font-medium first:-ml-3 ${isActive(n.href) ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>
+            className={`whitespace-nowrap border-b-2 px-3 py-3 text-[14.5px] font-medium first:-ml-3 ${isActive(n.href) ? 'border-brand text-ink' : 'border-transparent text-slate hover:text-ink'}`}>
             {n.label}
           </Link>
         ) : (
@@ -174,7 +174,7 @@ function SearchBox({ className = '' }: { className?: string }) {
   };
 
   return (
-    <form ref={box} role="search" onSubmit={submit} className={`relative flex h-11 items-center rounded-[10px] border-2 border-ink bg-white focus-within:border-brand focus-within:shadow-[0_0_0_4px_var(--brand-soft)] ${className}`}>
+    <form ref={box} role="search" onSubmit={submit} className={`relative flex h-11 items-center rounded-lg bg-white text-ink focus-within:shadow-[0_0_0_3px_var(--brand)] ${className}`}>
       <label htmlFor="global-search" className="sr-only">Search stores and items</label>
       <input
         id="global-search"
@@ -193,7 +193,7 @@ function SearchBox({ className = '' }: { className?: string }) {
         className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-slate focus-visible:outline-none"
         maxLength={60}
       />
-      <button type="submit" className="mr-1 flex h-8 w-11 items-center justify-center rounded-md bg-brand text-ink" aria-label="Search"><IconSearch className="h-4 w-4" /></button>
+      <button type="submit" className="flex h-full w-12 items-center justify-center rounded-r-lg bg-brand text-ink hover:bg-brand-deep" aria-label="Search"><IconSearch className="h-5 w-5" /></button>
       {open && (
         <div id="search-suggest" role="listbox" className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-white p-2 shadow-[0_18px_40px_rgba(16,40,74,.16)] animate-[fade_.12s_ease]">
           {!typing && recent.length > 0 && (
@@ -228,7 +228,8 @@ export default function Header() {
   const NAV = useNav();
   const { me } = useMe();
   const bags = useBags();
-    const pathname = usePathname();
+  const pathname = usePathname();
+  const loc = useLocation();
   const [biz, setBiz] = useState<PublicSettings['business'] | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -256,13 +257,20 @@ export default function Header() {
   return (
     <>
       <Announcement />
-      <header className="sticky top-0 z-30 bg-white shadow-[0_1px_0_var(--line)]">
-        <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-2.5 lg:gap-8 lg:px-6 lg:py-3.5">
+      <header className="sticky top-0 z-30 bg-ink text-white">
+        <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-2.5 lg:gap-6 lg:px-6 lg:py-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Xaritoo home">
-            {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-9 w-9 rounded-full lg:h-10 lg:w-10" /> : <Logo className="h-9 w-9 lg:h-10 lg:w-10" />}
-            <span className="display text-[28px] lg:text-[32px]">{biz?.name ?? 'Xaritoo'}</span>
+            {biz?.logoUrl ? <img src={biz.logoUrl} alt="" className="h-9 w-9 rounded-full lg:h-10 lg:w-10" /> : <Logo className="h-9 w-9 rounded-full lg:h-10 lg:w-10" />}
+            <span className="text-[21px] font-bold tracking-[-.02em] lg:text-[24px]">{biz?.name ?? 'Xaritoo'}</span>
           </Link>
 
+          <label className="hidden lg:flex relative shrink-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-white/10">
+            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z" /><circle cx="12" cy="9.500" r="2.500" /></svg>
+            <span className="leading-tight"><span className="block text-[12px] text-white/70">Deliver to</span><span className="block text-[14px] font-semibold">{loc?.line ?? 'Kathmandu'}</span></span>
+            <select aria-label="Delivery city" className="absolute inset-0 w-full cursor-pointer text-ink opacity-0" value={CITIES.find((c) => loc && c.lat === loc.lat && c.lng === loc.lng)?.line ?? 'Kathmandu'} onChange={(e) => pickCity(e.target.value)}>
+              {CITIES.map((c) => <option key={c.line}>{c.line}</option>)}
+            </select>
+          </label>
 
           <Suspense fallback={<div className="hidden h-11 flex-1 md:block" />}>
             <SearchBox className="hidden flex-1 md:flex" />
@@ -270,18 +278,18 @@ export default function Header() {
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             {me ? (
-              <Link href="/account" className="hidden items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg sm:flex">
+              <Link href="/account" className="hidden items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-white/10 sm:flex">
                 <IconUser className="h-5 w-5" /> {me.name ?? 'My account'}
               </Link>
             ) : (
               <span className="hidden items-center sm:flex">
-                <Link href="/login" className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg">
+                <Link href="/login" className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-white/10">
                   <IconUser className="h-5 w-5" /> Log in
                 </Link>
-                <Link href="/signup" className="rounded-[10px] px-3 py-2 text-sm font-medium text-slate hover:bg-bg hover:text-ink">Sign up</Link>
+                <Link href="/signup" className="rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-white/10">Sign up</Link>
               </span>
             )}
-            <Link href="/cart" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-bg" aria-label={`Cart, ${count} items`}>
+            <Link href="/cart" className="relative flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium hover:bg-white/10" aria-label={`Cart, ${count} items`}>
               <span data-cart className="block"><IconCart className="h-5 w-5" /></span>
               <span className="hidden sm:inline">Cart</span>
               {count > 0 && (
@@ -289,7 +297,7 @@ export default function Header() {
               )}
             </Link>
             <button
-              className="flex h-10 w-10 items-center justify-center rounded-[10px] hover:bg-bg lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] hover:bg-white/10 lg:hidden"
               aria-label={open ? 'Close menu' : 'Open menu'}
               aria-expanded={open}
               onClick={() => setOpen((v) => !v)}
@@ -305,7 +313,7 @@ export default function Header() {
           </Suspense>
         </div>
 
-        <nav aria-label="Sections" className="hidden border-t border-line lg:block">
+        <nav aria-label="Sections" className="hidden border-b border-line bg-white text-ink lg:block">
           <div className="mx-auto flex max-w-[1320px] items-center gap-1 px-6 text-sm">
             <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             <Suspense fallback={<NavLinks nav={NAV} module={null} />}>
@@ -313,8 +321,8 @@ export default function Header() {
             </Suspense>
             </div>
             <div className="ml-auto -mr-3 flex shrink-0 items-center gap-1">
-              <Link href="/vendor" className="whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-[16px] font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
-              <Link href="/rider" className="hidden whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-[16px] font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
+              <Link href="/vendor" className="whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-[14.5px] font-medium text-slate hover:text-ink">Sell on {biz?.name ?? 'Xaritoo'}</Link>
+              <Link href="/rider" className="hidden whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-[14.5px] font-medium text-slate hover:text-ink xl:block">Become a rider</Link>
               {me?.role === 'admin' && <Link href="/admin" className="px-3 py-3 font-semibold text-brand-text">Admin</Link>}
               {me && <button className="px-3 py-3 font-medium text-slate hover:text-ink" onClick={() => setTokens(null)}>Log out</button>}
             </div>
@@ -322,8 +330,16 @@ export default function Header() {
         </nav>
 
         {open && (
-          <nav aria-label="Menu" className="max-h-[75vh] overflow-y-auto border-t border-line bg-white lg:hidden">
+          <nav aria-label="Menu" className="max-h-[75vh] overflow-y-auto border-b border-line bg-white text-ink lg:hidden">
             <div className="px-4 py-2">
+              <label className="flex -mx-2 relative shrink-0 items-center gap-2 rounded-lg px-2 py-1 hover:bg-bg">
+                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z" /><circle cx="12" cy="9.500" r="2.500" /></svg>
+                <span className="leading-tight"><span className="block text-[12px] text-slate">Deliver to</span><span className="block text-[14px] font-semibold">{loc?.line ?? 'Kathmandu'}</span></span>
+                <select aria-label="Delivery city" className="absolute inset-0 w-full cursor-pointer text-ink opacity-0" value={CITIES.find((c) => loc && c.lat === loc.lat && c.lng === loc.lng)?.line ?? 'Kathmandu'} onChange={(e) => pickCity(e.target.value)}>
+              {CITIES.map((c) => <option key={c.line}>{c.line}</option>)}
+                </select>
+              </label>
+
               {NAV.map((n) =>
                 n.href ? (
                   <Link key={n.label} href={n.href} className="flex items-center justify-between border-b border-bg py-3 font-medium">{n.label}</Link>

@@ -22,18 +22,15 @@ export function toneFor(name: string) {
   return TONES[hash(name) % TONES.length];
 }
 
-/** The part of a product name worth printing big: no pack size, no more than five words. */
-const label = (name: string) => name.split(',')[0].split(/\s+/).slice(0, 5).join(' ');
-
-/** Fills its parent. `size` sets how big the lettering is. */
+/** Fills its parent when there is no photo: the name on a plain ground. */
 export default function Cover({ name, size = 'md', className = '' }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const t = toneFor(name);
   if (size === 'sm') {
-    return <div aria-hidden className={`display flex h-full w-full items-center justify-center text-[20px] ${className}`} style={{ background: t.bg, color: t.fg }}>{initials(name)}</div>;
+    return <div aria-hidden className={`flex h-full w-full items-center justify-center bg-[#eef1f5] text-[15px] font-semibold text-slate ${className}`}>{initials(name)}</div>;
   }
   return (
-    <div aria-hidden className={`flex h-full w-full items-start p-[9%] pr-[22%] ${className}`} style={{ background: t.bg, color: t.fg }}>
-      <span className={`display text-balance break-words ${size === 'lg' ? 'text-[34px] sm:text-[44px]' : 'text-[24px] lg:text-[28px]'}`}>{label(name)}</span>
+    <div aria-hidden className={`flex h-full w-full flex-col items-center justify-center gap-2.5 bg-[#f5f7f9] p-5 text-center text-slate ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-8 w-8 opacity-60" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="m4 18 5.2-5 3.3 3 3-2.6L20 17" /></svg>
+      <span className={`line-clamp-2 font-medium ${size === 'lg' ? 'text-[18px]' : 'text-[13px]'}`}>{name.split(',')[0]}</span>
     </div>
   );
 }

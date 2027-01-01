@@ -27,7 +27,7 @@ export default function CartPage() {
   return (
     <div className="grid gap-4 pb-28 lg:grid-cols-[1fr_340px] lg:pb-0">
       <div className="space-y-4">
-        <h1 className="display text-[26px] font-bold">Cart <span className="text-lg font-normal text-slate">{count} item{count === 1 ? '' : 's'} from {bags.length} store{bags.length === 1 ? '' : 's'}</span></h1>
+        <h1 className="display text-[18px] font-bold">Cart <span className="text-lg font-normal text-slate">{count} item{count === 1 ? '' : 's'} from {bags.length} store{bags.length === 1 ? '' : 's'}</span></h1>
         {bags.map((b) => (
           <section key={b.storeId} className="rounded-2xl bg-white" aria-labelledby={`bag-${b.storeId}`}>
             <div className="flex items-center gap-3 border-b border-line px-5 py-3">

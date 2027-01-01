@@ -108,7 +108,7 @@ function Home() {
   return (
     <div className="white-page space-y-7">
       <div>
-        <h1 className="display text-[38px] lg:text-[52px]">{current?.name ?? 'Stores'}</h1>
+        <h1 className="display text-[27px] lg:text-[36px]">{current?.name ?? 'Stores'}</h1>
         <p className="mt-1 text-[16px] text-slate">{current?.tagline ? `${current.tagline}. ` : ''}Delivering in {info.zone.name}.</p>
       </div>
 
@@ -135,15 +135,15 @@ function Home() {
               </div>
             </div>
           )}
-          {!stores ? <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? (q ? <Empty>No stores match &ldquo;{q}&rdquo;.</Empty> : (
+          {!stores ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 4 }, (_, i) => <StoreCardSkeleton key={i} />)}</div> : !stores.length ? (q ? <Empty>No stores match &ldquo;{q}&rdquo;.</Empty> : (
             <div className="max-w-[52ch] py-6">
-              <h2 className="display text-[30px]">No {current?.name.toLowerCase() ?? ''} stores in this city yet</h2>
+              <h2 className="display text-[21px]">No {current?.name.toLowerCase() ?? ''} stores in this city yet</h2>
               <p className="mt-2 text-[16px] text-slate">Know a good one, or run one yourself? Listing a store is free.</p>
               <Link href="/vendor" className="btn-primary mt-5 px-6 py-3 text-[16px]">Open your shop</Link>
             </div>
           )) : (
             arrange(stores, sort, openOnly).length ? (
-              <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {arrange(stores, sort, openOnly).map((s) => <StoreCard key={s.id} s={s} />)}
               </div>
             ) : <Empty>No stores are open right now. Turn off &ldquo;Open now&rdquo; to see all of them.</Empty>

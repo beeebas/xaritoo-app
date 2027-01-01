@@ -43,9 +43,9 @@ export default function SavedPage() {
           <Link href="/" className="btn-primary mt-5 px-6">Start browsing</Link>
         </div>
       ) : tab === 'items' ? (
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9">{data.items.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{data.items.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
       ) : (
-        <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.stores.map((s) => <li key={s.id}><StoreCard s={s as unknown as Store} /></li>)}
         </ul>
       )}

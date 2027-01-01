@@ -40,7 +40,7 @@ export default function BuyBox({ item, store, kind }: Props) {
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="display text-[36px]">{priceText(unit, item.details)}</span>
+        <span className="display text-[25px]">{priceText(unit, item.details)}</span>
         {off > 0 && (
           <>
             <s className="text-lg text-slate">{money(item.price)}</s>

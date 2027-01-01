@@ -7,10 +7,9 @@ import Footer from '@/components/Footer';
 import StoreCard, { StoreCardSkeleton } from '@/components/StoreCard';
 import ProductCard, { ProductCardSkeleton, ProductHit, QuickAdd, ServiceRow, fromPrice } from '@/components/ProductCard';
 import Cover from '@/components/Cover';
-import Bazaar from '@/components/bazaar/Bazaar';
-import { useTravel } from '@/lib/motion';
+import { IconBike, IconBox, IconStore } from '@/components/icons';
 import { itemPath } from '@/lib/slug';
-import { money, priceText, thumb } from '@/lib/format';
+import { money, thumb } from '@/lib/format';
 import { splitModules, useNearbyStores } from '@/lib/live';
 import { api } from '@/lib/api';
 import { HomeData, HomeSection, ModuleIcon, Promo, PromoLink, SponsoredTag, inkOn, moduleHref, useHome } from '@/lib/content';
@@ -21,125 +20,115 @@ import type { StoreCard as Store } from '@/lib/types';
 type Hits = { items: ProductHit[]; stores: { id: number; moduleId: number }[] };
 
 /** One search request feeds every product row on the page. */
-let hitsPromise: Promise<Hits> | null = null;
+const hitsBy = new Map<string, Promise<Hits>>();
 function useHits() {
   const loc = useLocation();
   const [hits, setHits] = useState<Hits | null>(null);
   useEffect(() => {
     if (!loc) return;
-    hitsPromise ??= api<Hits>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=`).catch(() => {
-      hitsPromise = null;
-      return { items: [], stores: [] };
-    });
-    // Items with a photo first; the rest still show, with their initials cover.
-    hitsPromise.then((r) => setHits({ ...r, items: [...r.items.filter((i) => i.imageUrl), ...r.items.filter((i) => !i.imageUrl)] }));
+    let on = true;
+    const key = `${loc.lat},${loc.lng}`;
+    if (!hitsBy.has(key)) {
+      hitsBy.set(key, api<Hits>(`/search?lat=${loc.lat}&lng=${loc.lng}&q=`).catch(() => { hitsBy.delete(key); return { items: [], stores: [] }; }));
+    }
+    setHits(null);
+    // Items with a photo first; the rest follow.
+    hitsBy.get(key)!.then((r) => { if (on) setHits({ ...r, items: [...r.items.filter((i) => i.imageUrl), ...r.items.filter((i) => !i.imageUrl)] }); });
+    return () => { on = false; };
   }, [loc]);
   return hits;
 }
 
-/** One of the owner's own banners. */
-function Slide({ p }: { p: Promo }) {
-  const bg = p.bgColor ?? '#FA812F';
-  const fg = p.imageUrl ? '#FFFFFF' : p.textColor ?? inkOn(bg);
-  return (
-    <PromoLink p={p} className="relative flex h-full min-h-[320px] flex-col justify-end overflow-hidden p-6 pb-10 sm:p-9 sm:pb-12" style={{ background: bg, color: fg }}>
-      {p.imageUrl && <><img src={p.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/30 to-transparent" /></>}
-      <div className="relative">
-        {p.sponsored && <div className="mb-2"><SponsoredTag light /></div>}
-        <h2 className="display max-w-[16ch] text-[40px] sm:text-[54px]">{p.title}</h2>
-        {p.subtitle && <p className="mt-2 max-w-[40ch] text-[16px]">{p.subtitle}</p>}
-        {p.ctaLabel && p.linkUrl && <span className={`${fg === '#FFFFFF' ? 'btn-primary' : 'btn-ink'} mt-5 px-5 py-3 text-[16px]`}>{p.ctaLabel}</span>}
+type Banner = { key: string; href: string; title: string; text?: string | null; cta?: string | null; image?: string | null; dark: boolean; bg: string; promo?: Promo };
+
+/** One banner: words on the left, a photo filling the right. */
+function Slide({ b }: { b: Banner }) {
+  const body = (
+    <>
+      <div className="relative z-10 flex w-[62%] flex-col items-start justify-center p-5 pb-9 sm:w-[54%] sm:p-9 lg:p-11">
+        {b.promo?.sponsored && <div className="mb-2"><SponsoredTag light={b.dark} /></div>}
+        <h2 className="text-balance text-[21px] font-bold leading-[1.18] tracking-[-.015em] sm:text-[30px] lg:text-[36px]">{b.title}</h2>
+        {b.text && <p className={`mt-2 line-clamp-2 max-w-[38ch] text-[13.5px] sm:mt-3 sm:text-[16px] ${b.dark ? 'text-white/80' : 'text-slate'}`}>{b.text}</p>}
+        {b.cta && <span className={`${b.dark ? 'btn-primary' : 'btn-ink'} mt-4 sm:mt-6 sm:px-6 sm:py-3 sm:text-[15px]`}>{b.cta}</span>}
       </div>
-    </PromoLink>
+      {b.image && <img src={b.image} alt="" className="absolute inset-y-0 right-0 h-full w-[42%] object-cover sm:w-[48%]" />}
+    </>
   );
+  const cls = `relative flex h-full w-full shrink-0 snap-start overflow-hidden ${b.dark ? 'text-white' : 'text-ink'}`;
+  return b.promo ? <PromoLink p={b.promo} className={cls} style={{ background: b.bg }}>{body}</PromoLink> : <Link href={b.href} className={cls} style={{ background: b.bg }}>{body}</Link>;
 }
 
-function Carousel({ slides }: { slides: Promo[] }) {
-  const [i, setI] = useState(0);
-  const paused = useRef(false);
+/** Banners in a swipeable row that moves on by itself until someone touches it. */
+function Carousel({ banners }: { banners: Banner[] }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const held = useRef(false);
+  const go = (n: number) => { const el = row.current; if (el) el.scrollTo({ left: ((n + banners.length) % banners.length) * el.clientWidth, behavior: 'smooth' }); };
+  const now = useRef(0);
+  now.current = at;
   useEffect(() => {
-    if (slides.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => { if (!paused.current) setI((x) => (x + 1) % slides.length); }, 6000);
+    if (banners.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => { if (!held.current && !document.hidden) go(now.current + 1); }, 5500);
     return () => clearInterval(t);
-  }, [slides.length]);
-  const k = i % slides.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [banners.length]);
   return (
-    <div className="relative h-full" aria-roledescription="carousel"
-      onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}
-      onFocus={() => { paused.current = true; }} onBlur={() => { paused.current = false; }}>
-      <Slide key={slides[k].id} p={slides[k]} />
-      {slides.length > 1 && (
-        <div className="absolute bottom-4 left-6 flex gap-1.5 sm:left-9" style={{ color: slides[k].imageUrl ? '#fff' : slides[k].textColor ?? inkOn(slides[k].bgColor) }}>
-          {slides.map((x, n) => (
-            <button key={x.id} aria-label={`Show slide ${n + 1}`} aria-current={n === k} onClick={() => setI(n)}
-              className={`h-1.5 rounded-full transition-all ${n === k ? 'w-6 bg-current' : 'w-1.5 bg-current opacity-40'}`} />
+    <div className="group relative h-full overflow-hidden rounded-xl border border-line" role="group" aria-roledescription="carousel" aria-label="Featured"
+      onPointerEnter={() => { held.current = true; }} onPointerLeave={() => { held.current = false; }} onFocus={() => { held.current = true; }} onBlur={() => { held.current = false; }}>
+      <div ref={row} className="no-bar flex h-full snap-x snap-mandatory overflow-x-auto" onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+        {banners.map((b) => <Slide key={b.key} b={b} />)}
+      </div>
+      {banners.length > 1 && (
+        <>
+          {([['Previous', -1, 'right-16', 'm14 6-6 6 6 6'], ['Next', 1, 'right-4', 'm10 6 6 6-6 6']] as const).map(([label, d, side, path]) => (
+            <button key={label} aria-label={label} onClick={() => go(at + d)} className={`absolute bottom-4 ${side} hidden h-10 w-10 items-center justify-center rounded-full bg-white text-ink opacity-0 shadow-[0_2px_10px_rgba(16,40,74,.2)] transition-opacity focus-visible:opacity-100 group-hover:opacity-100 lg:flex`}>
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={path} /></svg>
+            </button>
           ))}
-        </div>
+          <div className="absolute bottom-3.5 left-5 flex gap-1.5 sm:left-9 lg:left-11" aria-hidden>
+            {banners.map((b, n) => <span key={b.key} className={`h-1.5 rounded-full transition-all ${n === at ? 'w-5 bg-brand' : `w-1.5 ${banners[at]?.dark ? 'bg-white/40' : 'bg-ink/25'}`}`} />)}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-/** A real product or service filling a hero panel, with its name and price written on it. */
-function Pick({ p, light, className = '' }: { p: ProductHit; light?: boolean; className?: string }) {
-  return (
-    <Link href={itemPath(p)} className={`group relative block min-h-[220px] overflow-hidden ${light ? 'plate' : 'bg-ink'} ${className}`}>
-      <img src={thumb(p.imageUrl, 800)} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" />
-      <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 bg-white p-4 text-ink">
-        <span className="line-clamp-2 text-[15px] font-medium leading-snug">{p.name}</span>
-        <span className="display shrink-0 text-[24px]">{priceText(fromPrice(p), p.details)}</span>
-      </span>
-    </Link>
-  );
-}
-
-/** "hair serum, sun care and home help" */
-function sentence(words: string[]) {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
-}
-
 /**
- * Opening of the page. With no banners from the owner it is built from what is really on sale here:
- * one product, one service and the parcel desk, so it can never advertise something nobody sells.
+ * Top of the page: the services, then banners. The owner's banners come first; after them, banners made
+ * from what is really on sale in this city, so the page never advertises something nobody sells.
  */
 function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
-  const slides = data?.promotions.hero ?? [];
   const side = data?.promotions.side.slice(0, 2) ?? [];
   const pics = (hits?.items ?? []).filter((i) => i.imageUrl && i.storeOpen !== false && fromPrice(i) > 0);
   const service = pics.filter(isService).sort((a, b) => fromPrice(a) - fromPrice(b))[0];
-  const product = pics.filter((i) => !isService(i)).sort((a, b) => fromPrice(b) - fromPrice(a))[0];
-  const kinds = [...new Set([product, service, ...(hits?.items ?? [])].filter((x): x is ProductHit => !!x).map((i) => i.categoryName?.trim().toLowerCase()).filter((c): c is string => !!c))].slice(0, 4);
-  const stores = useNearbyStores();
-  const shops = data && stores ? splitModules(data.modules, stores).open.slice(0, 3).map((m) => ({ slug: m.slug, name: m.kind === 'parcel' ? 'Send a parcel' : m.name, href: moduleHref(m) })) : [];
+  const goods = pics.filter((i) => !isService(i)).sort((a, b) => fromPrice(b) - fromPrice(a));
+  const from = (i: ProductHit) => Math.min(...pics.filter((x) => x.storeId === i.storeId).map(fromPrice));
+  const banners: Banner[] = (data?.promotions.hero ?? []).map((p) => {
+    const bg = p.bgColor ?? '#10284A';
+    return { key: `p${p.id}`, href: p.linkUrl ?? '/', title: p.title, text: p.subtitle, cta: p.linkUrl ? p.ctaLabel : null, image: p.imageUrl, bg, dark: inkOn(bg) === '#FFFFFF', promo: p };
+  });
+  const sellers = goods.filter((g, n) => goods.findIndex((x) => x.storeId === g.storeId) === n).slice(0, 2);
+  for (const g of sellers) banners.push({ key: `g${g.id}`, href: `/store/${g.storeId}`, title: `Shop ${g.storeName}`, text: `${g.name.split(',')[0]} and more, from ${money(from(g))}.`, cta: 'Shop now', image: thumb(g.imageUrl, 900), dark: false, bg: '#FFF4EB' });
+  if (service) banners.push({ key: 's', href: '/shop?module=services', title: 'Book help at home', text: 'Pick a day and time that suits you. Agree the details in chat.', cta: 'See services', image: thumb(service.imageUrl, 900), dark: true, bg: '#10284A' });
+  const parcel = data?.modules.some((m) => m.kind === 'parcel' && m.active);
+  const tiles = [
+    parcel && { href: '/parcel', Icon: IconBox, title: 'Send a parcel', text: 'See the price before you book', bg: '#EFF4FA' },
+    { href: '/vendor', Icon: IconStore, title: `Sell on ${data?.business.name ?? 'Xaritoo'}`, text: 'Take orders from your whole city', bg: '#F5F7F9' },
+  ].filter((t): t is { href: string; Icon: typeof IconBox; title: string; text: string; bg: string } => !!t);
   return (
-    <section className="mx-auto max-w-[1320px] lg:px-6 lg:pt-5">
-      {slides.length ? <div className="overflow-hidden lg:h-[480px] lg:rounded-2xl"><Carousel slides={slides} /></div> : (
-        <div className="relative grid overflow-hidden bg-brand text-ink lg:h-[580px] lg:grid-cols-[5fr_7fr] lg:rounded-2xl">
-          <div className="relative z-10 flex flex-col justify-center px-5 pb-1 pt-7 sm:p-9 lg:pl-12 lg:pr-0">
-            <p lang="ne" className="display-ne text-[62px] sm:text-[88px] lg:text-[84px] xl:text-[104px]">
-              <span className="rise"><span>सबै कुरा,</span></span><span className="rise"><span>एउटै ठाउँमा</span></span>
-            </p>
-            <p className="mt-3 max-w-[36ch] text-[18px] font-medium leading-snug lg:mt-5 lg:text-[20px]">
-              {kinds.length > 1 ? `Shop ${sentence(kinds)} from businesses in your own city.` : 'Shopping, services and delivery from businesses in your own city.'}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2.5 lg:mt-7">
-              <Link href="/shop" className="btn-ink px-6 py-3 text-[16px]">See all stores</Link>
-              <Link href="/search" className="inline-flex items-center px-3 py-3 text-[16px] font-semibold underline underline-offset-4">Browse everything</Link>
-            </div>
-          </div>
-          <Bazaar shops={shops} className="h-[330px] sm:h-[440px] lg:h-full" />
+    <section className={`${WRAP} pt-4 lg:pt-6`}>
+      <div className="grid gap-3 lg:h-[360px] lg:grid-cols-[1fr_340px] lg:gap-4">
+        <div className="h-[212px] min-w-0 sm:h-[300px] lg:h-full">{!data || !hits ? <div className="skeleton h-full" /> : banners.length > 0 && <Carousel banners={banners} />}</div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 lg:gap-4">
+          {side.length ? side.map((p) => <SideTile key={p.id} p={p} />) : tiles.map(({ href, Icon, title, text, bg }) => (
+            <Link key={href} href={href} className="group flex flex-col justify-between gap-4 rounded-xl border border-line p-4 lg:p-5" style={{ background: bg }}>
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-brand-text lg:h-12 lg:w-12"><Icon className="h-5 w-5 lg:h-6 lg:w-6" /></span>
+              <span><span className="block text-[15px] font-semibold group-hover:text-brand-text lg:text-[18px]">{title}</span><span className="mt-0.5 block text-[13px] text-slate lg:text-[14px]">{text}</span></span>
+            </Link>
+          ))}
         </div>
-      )}
-      {(product || service || side.length > 0) && (
-        <div className="mt-px grid gap-px overflow-hidden sm:grid-cols-2 lg:mt-5 lg:h-[330px] lg:gap-5">
-          {side.length ? side.map((p) => <div key={p.id} className="grid overflow-hidden lg:rounded-2xl"><SideTile p={p} /></div>) : (
-            <>
-              {product && <Pick p={product} light className="min-h-[300px] lg:rounded-2xl" />}
-              {service && <Pick p={service} className="min-h-[300px] lg:rounded-2xl" />}
-            </>
-          )}
-        </div>
-      )}
+      </div>
     </section>
   );
 }
@@ -147,11 +136,11 @@ function Hero({ data, hits }: { data: HomeData | null; hits: Hits | null }) {
 function SideTile({ p }: { p: Promo }) {
   const bg = p.bgColor ?? '#10284A';
   return (
-    <PromoLink p={p} className="relative flex min-h-[170px] flex-col justify-end overflow-hidden p-6"
+    <PromoLink p={p} className="relative flex min-h-[130px] flex-col justify-end overflow-hidden rounded-xl p-4 lg:p-5"
       style={{ background: p.imageUrl ? `linear-gradient(to top, rgba(16,40,74,.85), rgba(16,40,74,0) 75%), url(${p.imageUrl}) center/cover` : bg, color: p.imageUrl ? '#fff' : p.textColor ?? inkOn(bg) }}>
       {p.sponsored && <span className="absolute right-3 top-3"><SponsoredTag light={!!p.imageUrl} /></span>}
-      <div className="display text-[28px]">{p.title}</div>
-      {p.subtitle && <p className="mt-1 text-[15px]">{p.subtitle}</p>}
+      <div className="text-[16px] font-semibold lg:text-[19px]">{p.title}</div>
+      {p.subtitle && <p className="mt-0.5 text-[13px]">{p.subtitle}</p>}
     </PromoLink>
   );
 }
@@ -161,12 +150,12 @@ const WRAP = 'mx-auto max-w-[1320px] px-4 lg:px-6';
 /** A titled part of the page. The page itself is white; a tone turns the section into a full-width band. */
 function Panel({ s, action, children, tone }: { s: { id: string; title: string; subtitle?: string }; action?: ReactNode; children: ReactNode; tone?: string }) {
   return (
-    <section className={tone ? 'mt-14 py-10 lg:mt-20 lg:py-14' : 'mt-12 lg:mt-16'} style={{ background: tone }} aria-labelledby={`sec-${s.id}`}>
+    <section className={tone ? 'mt-10 py-8 lg:mt-14 lg:py-12' : 'mt-10 lg:mt-14'} style={{ background: tone }} aria-labelledby={`sec-${s.id}`}>
       <div className={WRAP}>
-        <div className="mb-5 flex items-end justify-between gap-4 lg:mb-6">
+        <div className="mb-4 flex items-end justify-between gap-4 lg:mb-5">
           <div className="min-w-0">
-            <h2 id={`sec-${s.id}`} className="display text-[32px] lg:text-[40px]">{s.title}</h2>
-            {s.subtitle && <p className="mt-1 text-[15px] text-slate">{s.subtitle}</p>}
+            <h2 id={`sec-${s.id}`} className="display text-[20px] lg:text-[26px]">{s.title}</h2>
+            {s.subtitle && <p className="mt-0.5 text-[14px] text-slate">{s.subtitle}</p>}
           </div>
           {action}
         </div>
@@ -177,43 +166,40 @@ function Panel({ s, action, children, tone }: { s: { id: string; title: string; 
 }
 
 const More = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} className="shrink-0 pb-1 text-[16px] font-semibold text-brand-text underline-offset-4 hover:underline">{children}</Link>
+  <Link href={href} className="shrink-0 pb-0.5 text-[14.5px] font-semibold text-brand-text underline-offset-4 hover:underline">{children}</Link>
 );
 
-/** Services open in this city, as a board of names. Ones without a store yet are said plainly in one line. */
+/** Every service as an app-style icon. Ones without a store in this city yet are marked Soon and do not open. */
 function Modules({ s, data }: { s: HomeSection; data: HomeData | null }) {
   const stores = useNearbyStores();
   const { open, waiting } = splitModules(data?.modules ?? [], stores);
-  if (data && !open.length) return null;
-  const count = (id: number) => (stores ?? []).filter((x) => x.moduleId === id).length;
+  const ready = !!data && !!stores;
+  if (ready && !open.length) return null;
+  const tile = 'flex flex-col items-center gap-2 text-center';
+  const pad = 'flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16';
   return (
-    <section className={`${WRAP} mt-8 lg:mt-10`} aria-label={s.title}>
-      <ul className="no-bar -mx-4 flex gap-3 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-        {(data && stores ? open : Array.from({ length: 3 }, () => null)).map((m, k) => (
-          <li key={m?.slug ?? k} className="min-w-[230px] flex-1">
-            {m ? (
-              <Link href={moduleHref(m)} className="group flex h-full items-center gap-4 rounded-xl bg-bg p-5 transition-colors hover:bg-brand-soft">
-                <ModuleIcon icon={m.icon} className="h-9 w-9 shrink-0 text-brand-text" />
-                <span className="min-w-0">
-                  <span className="display block text-[26px] group-hover:underline group-hover:underline-offset-4">{m.kind === 'parcel' ? 'Send a parcel' : m.name}</span>
-                  <span className="text-[14px] text-slate">{m.kind === 'parcel' ? 'Door to door' : `${count(m.id)} ${count(m.id) === 1 ? 'store' : 'stores'} near you`}</span>
-                </span>
-              </Link>
-            ) : <span className="skeleton block h-[88px] rounded-xl" />}
+    <section className={`${WRAP} mt-7 lg:mt-8`} aria-label={s.title}>
+      <ul className="grid grid-cols-4 gap-x-2 gap-y-5 rounded-xl border-line sm:gap-x-4 lg:flex lg:justify-between lg:border lg:px-8 lg:py-6">
+        {!ready && Array.from({ length: 8 }, (_, k) => <li key={k} className={tile}><span className={`skeleton ${pad}`} /></li>)}
+        {ready && open.map((m) => (
+          <li key={m.slug}><Link href={moduleHref(m)} className={`group ${tile}`}>
+            <span className={`${pad} bg-brand-soft text-brand-text transition-colors group-hover:bg-brand group-hover:text-ink`}><ModuleIcon icon={m.icon} className="h-7 w-7" /></span>
+            <span className="text-[13px] font-semibold leading-tight sm:text-[14px]">{m.name}</span>
+          </Link></li>
+        ))}
+        {ready && waiting.map((m) => (
+          <li key={m.slug} className={`${tile} text-slate`}>
+            <span className={`relative ${pad} bg-bg text-slate/70`}><ModuleIcon icon={m.icon} className="h-7 w-7" /><span className="absolute -top-1.5 right-[-8px] rounded-md bg-slate px-1.5 py-0.5 text-[10.5px] font-semibold text-white">Soon</span></span>
+            <span className="text-[13px] font-medium leading-tight sm:text-[14px]">{m.name}</span>
           </li>
         ))}
       </ul>
-      {stores && waiting.length > 0 && (
-        <p className="mt-4 text-[15px] text-slate">
-          {sentence(waiting.map((m) => m.name))} {waiting.length === 1 ? 'opens' : 'open'} here once the first stores join. <Link href="/vendor" className="font-semibold text-brand-text underline-offset-4 hover:underline">Add your shop</Link>
-        </p>
-      )}
     </section>
   );
 }
 
 const isService = (p: ProductHit) => !!p.details?.durationMin;
-const GRID = 'grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9';
+const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4';
 
 function inModule(hits: Hits, data: HomeData | null, slug?: string) {
   if (!slug) return hits.items;
@@ -227,20 +213,20 @@ function Offers({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: Ho
   const deals = hits ? inModule(hits, data, s.module).filter((h) => h.discountPrice !== null && h.discountPrice < h.price).slice(0, s.limit ?? 6) : null;
   if (deals && deals.length < 2) return null;
   return (
-    <Panel s={s} tone="#FFE8D6" action={<More href="/deals">All deals</More>}>
-      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id} className="stand"><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+    <Panel s={s} tone="#FFF4EB" action={<More href="/deals">All deals</More>}>
+      <ul className={GRID}>{deals ? deals.map((p) => <li key={p.id}><ProductCard p={p} deal /></li>) : Array.from({ length: 6 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
     </Panel>
   );
 }
 
 /** Everything else on sale: goods in a grid, bookable services as rows underneath. */
 function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: HomeData | null }) {
-  const step = 15;
+  const step = 10;
   const [shown, setShown] = useState(step);
   const [cat, setCat] = useState<string | null>(null);
   const all = hits ? inModule(hits, data, s.module) : null;
   const goods = all?.filter((i) => !isService(i)) ?? null;
-  const services = all?.filter(isService).slice(0, 6) ?? [];
+  const services = all?.filter(isService).slice(0, 8) ?? [];
   const cats = [...new Set((goods ?? []).map((i) => i.categoryName?.trim()).filter((c): c is string => !!c))];
   const list = goods?.filter((i) => !cat || i.categoryName?.trim() === cat) ?? null;
   const oneStore = new Set((goods ?? []).map((i) => i.storeId)).size === 1 ? goods![0] : null;
@@ -249,22 +235,22 @@ function Products({ s, hits, data }: { s: HomeSection; hits: Hits | null; data: 
       {(!goods || goods.length > 0) && (
         <Panel s={oneStore ? { ...s, title: s.title, subtitle: `From ${oneStore.storeName}` } : s} action={<More href={oneStore ? `/store/${oneStore.storeId}` : s.module ? `/shop?module=${s.module}` : '/search'}>{oneStore ? 'Visit store' : 'See all'}</More>}>
           {cats.length > 1 && (
-            <div className="no-bar -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by category">
+            <div className="no-bar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by category">
               {[null, ...cats].map((c) => (
                 <button key={c ?? 'all'} aria-pressed={cat === c} onClick={() => { setCat(c); setShown(step); }}
-                  className={`h-10 shrink-0 rounded-[10px] border px-4 text-[15px] font-medium transition-colors ${cat === c ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>{c ?? 'All'}</button>
+                  className={`h-9 shrink-0 rounded-lg border px-3.5 text-[14px] font-medium transition-colors ${cat === c ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>{c ?? 'All'}</button>
               ))}
             </div>
           )}
-          <ul className={GRID}>{list ? list.slice(0, shown).map((p) => <li key={p.id} className="stand"><ProductCard p={p} showStore={!oneStore} /></li>) : Array.from({ length: 10 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
+          <ul className={GRID}>{list ? list.slice(0, shown).map((p) => <li key={p.id}><ProductCard p={p} showStore={!oneStore} /></li>) : Array.from({ length: 10 }, (_, k) => <li key={k}><ProductCardSkeleton /></li>)}</ul>
           {list && list.length > shown && (
-            <button className="btn-secondary mt-8 w-full py-3 text-[16px] sm:w-auto sm:px-8" onClick={() => setShown((n) => n + step)}>Show {Math.min(step, list.length - shown)} more</button>
+            <button className="btn-secondary mx-auto mt-6 flex w-full py-3 text-[15px] sm:w-auto sm:px-10" onClick={() => setShown((n) => n + step)}>Show {Math.min(step, list.length - shown)} more</button>
           )}
         </Panel>
       )}
       {services.length > 0 && (
-        <Panel s={{ id: `${s.id}-services`, title: 'Help at home', subtitle: 'Pick a day and time. You settle the details in chat.' }} tone="#F1F3F6">
-          <ul className="grid gap-x-10 gap-y-6 lg:grid-cols-2">{services.map((p) => <li key={p.id}><ServiceRow p={p} /></li>)}</ul>
+        <Panel s={{ id: `${s.id}-services`, title: 'Help at home', subtitle: 'Pick a day and time. You settle the details in chat.' }} tone="#F5F7F9">
+          <ul className={`grid gap-3 lg:gap-4 ${services.length % 4 === 0 ? 'lg:grid-cols-4' : services.length < 3 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>{services.map((p) => <li key={p.id}><ServiceRow p={p} /></li>)}</ul>
         </Panel>
       )}
     </>
@@ -302,10 +288,10 @@ function Flash({ s }: { s: HomeSection }) {
   if (left === 0 || (deals && deals.length < 3)) return null;
   const hms = left === null ? ['--', '--', '--'] : [Math.floor(left / 3600), Math.floor((left % 3600) / 60), left % 60].map((n) => String(n).padStart(2, '0'));
   return (
-    <section className={`${WRAP} mt-12 lg:mt-16`} aria-labelledby={`sec-${s.id}`}>
+    <section className={`${WRAP} mt-10 lg:mt-14`} aria-labelledby={`sec-${s.id}`}>
       <div>
         <div className="mb-5 flex items-center gap-x-3 sm:gap-x-4">
-          <h2 id={`sec-${s.id}`} className="display flex shrink-0 items-center gap-1.5 text-[32px] text-crimson lg:text-[40px]">
+          <h2 id={`sec-${s.id}`} className="display flex shrink-0 items-center gap-1.5 text-[22px] text-crimson lg:text-[28px]">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" /></svg>{s.title}
           </h2>
           <div className="flex items-center gap-2 text-sm text-slate" aria-live="off">
@@ -319,7 +305,7 @@ function Flash({ s }: { s: HomeSection }) {
           <span className="flex-1" />
           <More href="/deals"><span className="hidden sm:inline">Shop all deals</span><span className="sm:hidden">All</span></More>
         </div>
-        <div className="no-bar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9 lg:overflow-visible lg:px-0">
+        <div className="no-bar -mx-4 flex scroll-px-4 snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0">
           {(deals ?? Array.from({ length: 6 }, () => null)).map((d, k) => (
             <div key={d?.id ?? k} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
               {d ? (
@@ -344,9 +330,9 @@ function Stores({ s }: { s: HomeSection }) {
   if (stores && !stores.length) return null;
   return (
     <Panel s={s} action={<More href={s.module ? `/shop?module=${s.module}` : '/shop'}>All stores</More>}>
-      <div className={`no-bar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 lg:mx-0 lg:grid lg:gap-x-6 lg:gap-y-9 lg:overflow-visible lg:px-0 ${stores && stores.length < 3 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
+      <div className={`no-bar -mx-4 flex scroll-px-4 snap-x gap-4 overflow-x-auto px-4 lg:mx-0 lg:grid lg:gap-4 lg:overflow-visible lg:px-0 ${stores && stores.length < 3 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
         {(stores ?? Array.from({ length: 4 }, () => null)).map((st, k) => (
-          <div key={st?.id ?? k} className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto">{st ? <StoreCard s={st} /> : <StoreCardSkeleton />}</div>
+          <div key={st?.id ?? k} className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto">{st ? <StoreCard s={st} wide={stores!.length < 3} /> : <StoreCardSkeleton />}</div>
         ))}
       </div>
     </Panel>
@@ -357,7 +343,7 @@ function Strip({ data }: { data: HomeData | null }) {
   const list = data?.promotions.strip ?? [];
   if (!list.length) return null;
   return (
-    <section className={`${WRAP} mt-12 lg:mt-16`} aria-label="Promotions">
+    <section className={`${WRAP} mt-10 lg:mt-14`} aria-label="Promotions">
       <div className={`grid gap-4 ${list.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {list.slice(0, 4).map((p) => {
           const bg = p.bgColor ?? '#10284A';
@@ -366,7 +352,7 @@ function Strip({ data }: { data: HomeData | null }) {
             <PromoLink key={p.id} p={p} className="relative flex min-h-[120px] items-center gap-5 overflow-hidden rounded-2xl p-5 lg:p-7" style={{ background: bg, color: fg }}>
               <div className="relative z-10 flex-1">
                 {p.sponsored && <div className="mb-1.5"><SponsoredTag light /></div>}
-                <div className="display text-[28px] lg:text-[34px]">{p.title}</div>
+                <div className="display text-[20px] lg:text-[24px]">{p.title}</div>
                 {p.subtitle && <p className="mt-1 text-sm opacity-85">{p.subtitle}</p>}
                 {p.ctaLabel && p.linkUrl && <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold underline underline-offset-4">{p.ctaLabel}</span>}
               </div>
@@ -381,17 +367,19 @@ function Strip({ data }: { data: HomeData | null }) {
 
 function Tiles({ data }: { data: HomeData | null }) {
   const name = data?.business.name ?? 'Xaritoo';
+  const list = [
+    { href: '/vendor', Icon: IconStore, title: `Sell on ${name}`, text: 'List your shop, restaurant or service and take orders from your whole city. There is no setup fee.', cta: 'Open your shop' },
+    { href: '/rider', Icon: IconBike, title: 'Ride and earn', text: 'Deliver near home in the hours you choose. You keep most of every delivery fee, and all of your tips.', cta: 'Become a rider' },
+  ];
   return (
-    <section className="mt-14 bg-ink text-white lg:mt-20">
-      <div className={`${WRAP} grid gap-x-16 gap-y-10 py-12 md:grid-cols-2 lg:py-16`}>
-        {[
-          { href: '/vendor', title: `Sell on ${name}`, text: 'List your shop, restaurant or service and take orders from your whole city. There is no setup fee.', cta: 'Open your shop' },
-          { href: '/rider', title: 'Ride and earn', text: 'Deliver near home in the hours you choose. You keep most of every delivery fee, and all of your tips.', cta: 'Become a rider' },
-        ].map((x) => (
-          <div key={x.href} className="max-w-[46ch]">
-            <h2 className="display text-[36px] lg:text-[44px]">{x.title}</h2>
-            <p className="mt-2 text-[16px] text-white/80">{x.text}</p>
-            <Link href={x.href} className="btn-primary mt-5 px-6 py-3 text-[16px]">{x.cta}</Link>
+    <section className={`${WRAP} mb-12 mt-10 lg:mb-16 lg:mt-14`} aria-label={`Work with ${name}`}>
+      <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
+        {list.map(({ href, Icon, title, text, cta }) => (
+          <div key={href} className="flex flex-col items-start rounded-xl border border-line p-5 lg:p-7">
+            <Icon className="h-8 w-8 text-brand-text" />
+            <h2 className="mt-3 text-[18px] font-bold lg:text-[21px]">{title}</h2>
+            <p className="mb-5 mt-1 max-w-[52ch] text-[14.5px] text-slate">{text}</p>
+            <Link href={href} className="btn-ink mt-auto">{cta}</Link>
           </div>
         ))}
       </div>
@@ -409,34 +397,30 @@ function RecentlyViewed({ hits }: { hits: Hits | null }) {
   return (
     <Panel s={{ id: 'viewed', title: 'You looked at' }}
       action={<button className="pb-1 text-[15px] font-semibold text-slate hover:text-ink" onClick={() => { clearViewed(); setHidden(true); }}>Clear</button>}>
-      <ul className="no-bar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:gap-5 lg:px-0">
-        {list.slice(0, 12).map((p) => <li key={p.id} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[18.4%]"><ProductCard p={p} /></li>)}
+      <ul className="no-bar -mx-4 flex scroll-px-4 snap-x gap-3 overflow-x-auto px-4 lg:mx-0 lg:gap-4 lg:px-0">
+        {list.slice(0, 12).map((p) => <li key={p.id} className="flex w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[18.9%]"><ProductCard p={p} /></li>)}
       </ul>
     </Panel>
   );
 }
 
-/** How ordering works, drawn as the road from the shop to the door. The rider moves along it as the page scrolls. */
+/** What a customer can count on, in one quiet strip. */
 function Trust() {
-  const ref = useTravel<HTMLElement>();
   const points = [
-    { t: 'The shop packs it', d: 'You see the moment your order is accepted.' },
-    { t: 'The rider sets off', d: 'Follow them on the map, street by street.' },
-    { t: 'Give your code, pay at the door', d: 'Only you have the code, and cash is fine.' },
+    { t: 'Cash on delivery', d: 'Pay when your order arrives', i: 'M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M6.500 12h.01M17.500 12h.01' },
+    { t: 'Live tracking', d: 'Follow your rider on the map', i: 'M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5' },
+    { t: 'Delivery code', d: 'Handed over only with your code', i: 'M12 3 5 6v5.500c0 4.300 2.900 7.600 7 9.500 4.100-1.900 7-5.200 7-9.500V6zM9 12l2.200 2.200L15.200 10' },
   ];
   return (
-    <section ref={ref} className={`${WRAP} mt-14 lg:mt-20`} aria-label="How ordering works">
-      <div className="route relative">
-        <span className="route-road" aria-hidden /><span className="route-done" aria-hidden />
-        <svg className="route-rider" viewBox="0 0 64 48" aria-hidden>
-          <rect x="3" y="9" width="17" height="16" rx="2" fill="#FA812F" /><path d="M12 36h26l8-20h6" fill="none" stroke="#10284A" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M14 27h18l-3 9H12z" fill="#10284A" /><path d="M24 26l4-13 12 6" fill="none" stroke="#1F9E93" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="30" cy="7" r="5.5" fill="#10284A" />
-          <circle cx="14" cy="39" r="6.5" fill="#fff" stroke="#10284A" strokeWidth="4" /><circle cx="48" cy="39" r="6.5" fill="#fff" stroke="#10284A" strokeWidth="4" />
-        </svg>
-        <ol className="relative grid gap-y-7 pl-16 sm:grid-cols-3 sm:gap-x-10 sm:pl-0 sm:pt-16">
-          {points.map((x) => <li key={x.t} className="relative text-[15px] leading-snug sm:max-w-[34ch]"><b className="display block text-[24px]">{x.t}</b><span className="mt-1 block text-slate">{x.d}</span></li>)}
-        </ol>
-      </div>
+    <section className={`${WRAP} mt-7 lg:mt-8`} aria-label="Ordering with Xaritoo">
+      <ul className="no-bar -mx-4 flex gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:gap-4">
+        {points.map((x) => (
+          <li key={x.t} className="flex min-w-[230px] items-center gap-3 rounded-xl bg-[#F5F7F9] px-4 py-3.5">
+            <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 text-brand-text" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={x.i} /></svg>
+            <span className="leading-snug"><b className="block text-[14.5px] font-semibold">{x.t}</b><span className="text-[13px] text-slate">{x.d}</span></span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -501,7 +485,7 @@ function Ranked({ s, hits }: { s: HomeSection; hits: Hits | null }) {
   const second = { title: 'Biggest savings', list: savings, note: (p: ProductHit) => <span className="font-semibold text-crimson">{Math.round(pct(p) * 100)}% off at {p.storeName}</span> };
   if (first.list.length < 2 || second.list.length < 2) return null;
   return (
-    <Panel s={s} tone="#E3F1E6">
+    <Panel s={s} tone="#F5F7F9">
       <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
         {[first, second].map((col) => (
           <div key={col.title}>
@@ -529,7 +513,10 @@ const FALLBACK: HomeSection[] = [
 export default function Home() {
   const { data, error } = useHome();
   const hits = useHits();
-  const sections = data?.sections ?? (error ? FALLBACK : FALLBACK.slice(0, 2));
+  const saved = data?.sections ?? (error ? FALLBACK : [FALLBACK[0], FALLBACK[2]]);
+  // The service icons always sit right under the banners, as in an app, wherever the list has them.
+  const icons = saved.find((s) => s.kind === 'modules');
+  const sections = icons ? saved.filter((s) => s !== icons).flatMap((s) => (s.kind === 'hero' ? [s, icons] : [s])) : saved;
   return (
     <>
       <Header />

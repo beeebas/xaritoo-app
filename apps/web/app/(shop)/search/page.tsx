@@ -128,7 +128,7 @@ function Results() {
               </div>
               {showFilters && <div className="mb-4 rounded-xl bg-bg p-4 lg:hidden"><Filters f={f} set={setFilter} count={items.length} /></div>}
               {items.length
-                ? <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-9">{items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
+                ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">{items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
                 : <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate">{filtering ? <>No items match these filters. <button className="font-semibold text-brand-text underline" onClick={() => setF({ min: '', max: '', sale: false, open: false })}>Clear filters</button></> : 'No items match.'}</p>}
             </section>
           </div>

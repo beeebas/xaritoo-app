@@ -139,7 +139,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
-          <b className={fromPrice > 0 ? 'display text-[22px]' : 'text-[14px] font-semibold text-slate'}>{priceText(fromPrice, item.details)}</b>
+          <b className={fromPrice > 0 ? 'display text-[16px]' : 'text-[14px] font-semibold text-slate'}>{priceText(fromPrice, item.details)}</b>
           {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
         </div>
         {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
@@ -206,7 +206,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
     <>
       {/* Store header */}
       <div className="white-page">
-        <div className="relative h-44 overflow-hidden rounded-2xl bg-bg bg-cover bg-center sm:h-72" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
+        <div className="relative h-36 overflow-hidden rounded-xl bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
           {!data.coverUrl && <Cover name={data.name} size="lg" className="opacity-90" />}
         </div>
         <div className="flex flex-wrap items-end gap-4 border-b border-line pb-5">
@@ -214,7 +214,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
             <img src={data.logoUrl} alt="" className="h-full w-full object-cover" />
           </div>}
           <div className="min-w-0 flex-1 pt-3">
-            <div className="flex items-start gap-3"><h1 className="display text-[36px] sm:text-[48px]">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
+            <div className="flex items-start gap-3"><h1 className="display text-[25px] sm:text-[34px]">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate"><IconPin className="h-4 w-4" />{data.address}</p>
           </div>
           <dl className="flex w-full flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3 text-sm sm:w-auto sm:border-0">
@@ -258,7 +258,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
             <p className="rounded-[14px] border border-dashed border-line bg-white p-8 text-center text-slate">Nothing matches “{q}” in this store.</p>
           ) : groups.map((g) => (
             <section key={g.id} id={g.id} className="scroll-mt-48 pb-6">
-              <h2 className="display text-[30px]">{g.name}</h2>
+              <h2 className="display text-[21px]">{g.name}</h2>
               <ul className="grid gap-x-10 pb-3 lg:grid-cols-2">
                 {g.items.map((i) => <ItemRow key={i.id} store={data} item={i} onOptions={setOptions} />)}
               </ul>

@@ -57,23 +57,31 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
 
 export type Loc = { lat: number; lng: number; line: string };
 const LOC_KEY = 'sa_location';
+const CITY_KEY = 'xr.city.v1';
 
 /**
- * Browsing area. Customers never pick a location: it follows the city of their default
- * delivery address, and is Kathmandu until they save one.
+ * Browsing area. Customers are never asked for it: it is the city they picked in the header, else the
+ * city of their default delivery address, else Kathmandu.
  */
 export function getLocation(): Loc | null {
   if (typeof window === 'undefined') return null;
   try {
+    const picked = CITIES.find((c) => c.line === localStorage.getItem(CITY_KEY));
+    if (picked) return picked;
     const [addr] = JSON.parse(localStorage.getItem('xr.addresses.v1') ?? '[]') as { city?: string; area?: string }[];
     const city = addr && CITIES.find((c) => c.line === addr.city);
     if (city) return { ...city, line: addr.area ? `${addr.area}, ${city.line}` : city.line };
   } catch { /* fall through */ }
   return CITIES[0];
 }
+/** City chosen in the header. */
+export function pickCity(line: string) {
+  try { localStorage.setItem(CITY_KEY, line); } catch { /* private mode */ }
+  window.dispatchEvent(new Event('location-changed'));
+}
 /** Kept for callers that changed the default address: tells open pages to reload for the new city. */
 export function saveLocation(l: Loc) {
-  try { localStorage.setItem(LOC_KEY, JSON.stringify(l)); } catch { /* ignore */ }
+  try { localStorage.setItem(LOC_KEY, JSON.stringify(l)); localStorage.removeItem(CITY_KEY); } catch { /* ignore */ }
   window.dispatchEvent(new Event('location-changed'));
 }
 export function useLocation() {

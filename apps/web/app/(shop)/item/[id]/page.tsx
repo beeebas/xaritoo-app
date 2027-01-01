@@ -123,7 +123,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <p className="text-sm font-semibold text-brand-text">{d.brand ?? i.category?.name}</p>
           )}
           <div className="mt-1 flex items-start justify-between gap-3">
-            <h1 className="display text-[32px] lg:text-[42px]">{i.name}</h1>
+            <h1 className="display text-[22px] lg:text-[29px]">{i.name}</h1>
             <HeartButton kind="item" id={i.id} name={i.name} className="shrink-0 border border-line shadow-none" />
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
@@ -158,7 +158,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
       <section className="mt-12 grid gap-10 border-t border-line pt-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div>
-          <h2 className="display text-[28px]">About this item</h2>
+          <h2 className="display text-[20px]">About this item</h2>
           {i.description && <p className="mt-3 max-w-[70ch] leading-relaxed text-ink/90">{i.description}</p>}
           {d.highlights?.length ? (
             <ul className="mt-4 space-y-2">
@@ -168,7 +168,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         </div>
         {facts.length > 0 && (
           <div>
-            <h2 className="display text-[28px]">Details</h2>
+            <h2 className="display text-[20px]">Details</h2>
             <dl className="mt-3 divide-y divide-line text-sm">
               {facts.map((f) => (
                 <div key={f.label} className="grid grid-cols-[110px_1fr] gap-3 py-2.5"><dt className="text-slate">{f.label}</dt><dd className="font-medium">{f.value}</dd></div>
@@ -184,7 +184,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {i.related.length > 0 && (
         <TintPanel tint={TINT.leaf} title={`More from ${i.store.name}`}
           action={<Link href={`/store/${i.store.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand-text hover:border-brand">See store</Link>}>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
             {i.related.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}
           </ul>
         </TintPanel>
