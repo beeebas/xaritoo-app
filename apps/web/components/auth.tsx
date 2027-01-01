@@ -104,7 +104,7 @@ export function PasswordInput({ value, onChange, autoComplete, id }: { value: st
 }
 
 const PERKS = [
-  { Icon: IconWallet, t: 'Pay with eSewa, Khalti or cash', d: 'No card needed.' },
+  { Icon: IconWallet, t: 'Cash on delivery', d: 'Pay when your order arrives.' },
   { Icon: IconBike, t: 'Track your rider live', d: 'From the store to your door.' },
   { Icon: IconShield, t: '4-digit delivery code', d: 'Your order goes only to you.' },
   { Icon: IconHeart, t: 'Save favourites, order again', d: 'Your usual order in two taps.' },
@@ -114,18 +114,16 @@ const PERKS = [
 export function AuthCard({ title, lead, children, footer }: { title: string; lead: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="mx-auto my-4 grid max-w-[980px] overflow-hidden rounded-3xl bg-white shadow-[0_24px_60px_rgba(16,40,74,.10)] sm:my-10 lg:grid-cols-[1fr_440px]">
-      <aside className="relative hidden overflow-hidden bg-brand p-10 text-ink lg:block">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/15" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-ink/10" aria-hidden />
+      <aside className="relative hidden overflow-hidden bg-ink p-10 text-white lg:block">
         <div className="relative">
           <Logo className="h-14 w-14 rounded-full ring-4 ring-white/40" />
-          <p className="display mt-8 max-w-[14ch] text-[38px] font-bold leading-[1.05] tracking-tight">Everything your day needs, delivered.</p>
-          <p className="mt-3 max-w-[36ch] text-ink/80">Food, groceries, shopping and parcels from businesses in your own city.</p>
+          <p className="display mt-8 max-w-[14ch] text-[27px] font-bold leading-[1.05] tracking-tight">Everything your day needs, delivered.</p>
+          <p className="mt-3 max-w-[36ch] text-white/80">Food, groceries, shopping and parcels from businesses in your own city.</p>
           <ul className="mt-8 space-y-4">
             {PERKS.map(({ Icon, t, d }) => (
               <li key={t} className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/80"><Icon className="h-5 w-5" /></span>
-                <span><span className="block font-semibold">{t}</span><span className="block text-sm text-ink/75">{d}</span></span>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10"><Icon className="h-5 w-5" /></span>
+                <span><span className="block font-semibold">{t}</span><span className="block text-sm text-white/70">{d}</span></span>
               </li>
             ))}
           </ul>
@@ -134,7 +132,7 @@ export function AuthCard({ title, lead, children, footer }: { title: string; lea
       <div className="space-y-5 p-6 sm:p-9">
         <div>
           <Logo className="mb-4 h-10 w-10 rounded-full lg:hidden" />
-          <h1 className="display text-[28px] font-bold leading-tight">{title}</h1>
+          <h1 className="display text-[20px] font-bold leading-tight">{title}</h1>
           <p className="mt-1 text-slate">{lead}</p>
         </div>
         {children}

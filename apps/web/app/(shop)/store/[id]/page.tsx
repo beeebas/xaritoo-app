@@ -127,7 +127,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
   };
 
   return (
-    <li className="flex gap-4 rounded-xl bg-white p-4">
+    <li className="flex gap-4 border-b border-line py-5">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <VegMark veg={item.isVeg} />
@@ -139,7 +139,7 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
         <h3 className="mt-1.5 font-semibold leading-snug"><Link href={itemPath(item)} className="hover:underline hover:underline-offset-2">{item.name}</Link></h3>
         <div className="mt-1 text-sm">
           {item.variations.length > 0 && <span className="text-slate">From </span>}
-          <b className="text-[16px] text-brand-text">{priceText(fromPrice, item.details)}</b>
+          <b className={fromPrice > 0 ? 'display text-[16px]' : 'text-[14px] font-semibold text-slate'}>{priceText(fromPrice, item.details)}</b>
           {off > 0 && !item.variations.length && <s className="ml-2 text-slate">{money(item.price)}</s>}
         </div>
         {item.description && <p className="mt-2 line-clamp-2 text-sm text-slate">{item.description}</p>}
@@ -147,20 +147,20 @@ function ItemRow({ store, item, onOptions }: { store: StoreDetail; item: Item; o
       </div>
       <div className="w-28 shrink-0 sm:w-32">
         <div className="relative">
-          <div className="aspect-square overflow-hidden rounded-[10px] bg-bg">
+          <div className="plate aspect-square overflow-hidden rounded-xl">
             {item.imageUrl
               ? <img src={thumb(item.imageUrl, 320)} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
-              : <Cover name={item.name} />}
+              : <Cover name={item.name} size="sm" />}
           </div>
           <button
-            className="absolute -bottom-3 left-1/2 w-[84%] -translate-x-1/2 rounded-full bg-brand py-1.5 text-sm font-bold text-ink shadow-[0_4px_12px_rgba(250,129,47,.35)] hover:bg-brand-deep disabled:cursor-not-allowed disabled:bg-line disabled:text-slate disabled:shadow-none"
+            className={`absolute bottom-1.5 right-1.5 inline-flex h-9 items-center justify-center rounded-full px-3.5 text-[14px] font-bold disabled:cursor-not-allowed disabled:bg-white disabled:text-slate ${store.module?.kind === 'booking' ? 'bg-ink text-white hover:bg-[#1c3b66]' : 'bg-brand text-ink hover:bg-brand-deep'}`}
             disabled={!store.isOpen || soldOut}
             onClick={add}
           >
             {soldOut ? 'Sold out' : added ? 'Added' : store.module?.kind === 'booking' ? 'Book' : minQty > 1 ? `Add ${minQty}` : 'Add'}
           </button>
         </div>
-        {hasOptions && !soldOut && <div className="mt-5 text-center text-[11px] text-slate">Options available</div>}
+        {hasOptions && !soldOut && <div className="mt-1.5 text-center text-[13px] text-slate">Options available</div>}
       </div>
     </li>
   );
@@ -177,10 +177,13 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
     if (!data) return [];
     const term = q.trim().toLowerCase();
     const match = (i: Item) => !term || i.name.toLowerCase().includes(term) || (i.description ?? '').toLowerCase().includes(term);
-    return [
+    const all = [
       ...data.categories.map((c) => ({ id: `c${c.id}`, name: c.name, items: data.items.filter((i) => i.categoryId === c.id && match(i)) })),
       { id: 'more', name: 'More', items: data.items.filter((i) => (!i.categoryId || !data.categories.some((c) => c.id === i.categoryId)) && match(i)) },
     ].filter((g) => g.items.length);
+    // Headings help when there is plenty under each. A small range reads better as one list.
+    const total = all.reduce((n, g) => n + g.items.length, 0);
+    return all.length > 1 && total / all.length < 3 && total <= 30 ? [{ id: 'all', name: 'Everything in store', items: all.flatMap((g) => g.items) }] : all;
   }, [data, q]);
 
   if (error) return <ErrorNote error={error} />;
@@ -202,17 +205,16 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
   return (
     <>
       {/* Store header */}
-      <div className="overflow-hidden rounded-2xl bg-white">
-        <div className="relative h-40 bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
+      <div className="white-page">
+        <div className="relative h-36 overflow-hidden rounded-xl bg-bg bg-cover bg-center sm:h-56" style={data.coverUrl ? { backgroundImage: `url(${data.coverUrl})` } : undefined}>
           {!data.coverUrl && <Cover name={data.name} size="lg" className="opacity-90" />}
-          {data.coverUrl && <div className="absolute inset-0 bg-gradient-to-t from-ink/50 to-transparent" />}
         </div>
-        <div className="flex flex-wrap items-end gap-4 px-5 pb-5 sm:px-8">
-          <div className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-white bg-bg shadow-[var(--shadow-card)]">
-            {data.logoUrl ? <img src={data.logoUrl} alt="" className="h-full w-full object-cover" /> : <Cover name={data.name} size="sm" />}
-          </div>
+        <div className="flex flex-wrap items-end gap-4 border-b border-line pb-5">
+          {data.logoUrl && <div className="-mt-10 ml-5 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-white bg-bg shadow-[var(--shadow-card)]">
+            <img src={data.logoUrl} alt="" className="h-full w-full object-cover" />
+          </div>}
           <div className="min-w-0 flex-1 pt-3">
-            <div className="flex items-start gap-3"><h1 className="text-[22px] font-bold leading-tight tracking-tight sm:text-[26px]">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
+            <div className="flex items-start gap-3"><h1 className="display text-[25px] sm:text-[34px]">{data.name}</h1><HeartButton kind="store" id={data.id} name={data.name} size="sm" className="border border-line shadow-none" /></div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate"><IconPin className="h-4 w-4" />{data.address}</p>
           </div>
           <dl className="flex w-full flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3 text-sm sm:w-auto sm:border-0">
@@ -231,33 +233,33 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
         )}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[200px_1fr_320px]">
+      <div className={`mt-6 grid gap-8 ${groups.length > 1 ? (mine ? 'lg:grid-cols-[180px_1fr_320px]' : 'lg:grid-cols-[180px_1fr]') : mine ? 'lg:grid-cols-[1fr_320px]' : ''}`}>
         {/* Category index */}
-        <nav aria-label="Menu sections" className="hidden lg:block">
-          <ul className="sticky top-32 space-y-1 rounded-2xl bg-white p-2 text-sm">
+        {groups.length > 1 && <nav aria-label="Menu sections" className="hidden lg:block">
+          <ul className="sticky top-36 space-y-0.5 text-[15px]">
             {groups.map((g) => (
-              <li key={g.id}><a href={`#${g.id}`} className="block rounded-lg px-3 py-2 text-slate hover:bg-brand-soft hover:text-ink">{g.name} <span className="text-slate/70">{g.items.length}</span></a></li>
+              <li key={g.id}><a href={`#${g.id}`} className="block rounded-lg py-2 pr-3 text-slate hover:underline hover:underline-offset-4 hover:text-ink">{g.name} <span className="text-slate/70">{g.items.length}</span></a></li>
             ))}
           </ul>
-        </nav>
+        </nav>}
 
         <div className="min-w-0">
-          <div className="sticky top-[108px] z-10 -mx-1 bg-bg px-1 pb-3 pt-1 lg:top-[112px]">
-            <label className="flex h-11 items-center rounded-full border border-line bg-white focus-within:border-brand">
+          <div className="sticky top-[108px] z-10 -mx-1 bg-white px-1 pb-3 pt-1 lg:top-[112px]">
+            <label className="flex h-11 items-center rounded-[10px] border border-line bg-white focus-within:border-brand">
               <IconSearch className="ml-3 h-5 w-5 text-slate" />
               <span className="sr-only">Search this store</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search in ${data.name}`} className="h-full flex-1 bg-transparent px-3 text-sm outline-none" />
             </label>
-            <div className="mt-2 flex gap-2 overflow-x-auto lg:hidden">
-              {groups.map((g) => <a key={g.id} href={`#${g.id}`} className="whitespace-nowrap rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold">{g.name}</a>)}
+            <div className={`no-bar mt-2 gap-2 overflow-x-auto lg:hidden ${groups.length > 1 ? 'flex' : 'hidden'}`}>
+              {groups.map((g) => <a key={g.id} href={`#${g.id}`} className="whitespace-nowrap rounded-[10px] bg-bg px-3.5 py-1.5 text-sm font-semibold">{g.name}</a>)}
             </div>
           </div>
           {!groups.length ? (
             <p className="rounded-[14px] border border-dashed border-line bg-white p-8 text-center text-slate">Nothing matches “{q}” in this store.</p>
           ) : groups.map((g) => (
             <section key={g.id} id={g.id} className="scroll-mt-48 pb-6">
-              <h2 className="mb-3 text-lg font-bold">{g.name}</h2>
-              <ul className="grid gap-4 pb-3 xl:grid-cols-2">
+              <h2 className="display text-[21px]">{g.name}</h2>
+              <ul className="grid gap-x-10 pb-3 lg:grid-cols-2">
                 {g.items.map((i) => <ItemRow key={i.id} store={data} item={i} onOptions={setOptions} />)}
               </ul>
             </section>
@@ -265,11 +267,8 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
         </div>
 
         {/* Cart */}
-        <aside className="hidden h-fit rounded-2xl bg-white p-5 lg:sticky lg:top-32 lg:block">
+        {mine && <aside className="hidden h-fit rounded-xl bg-bg p-5 lg:sticky lg:top-36 lg:block">
           <h2 className="flex items-center gap-2 font-bold"><IconCart className="h-5 w-5" /> Your cart</h2>
-          {!mine ? (
-            <p className="mt-3 text-sm text-slate">Items you add from {data.name} appear here.</p>
-          ) : (
             <>
               <ul className="mt-4 space-y-3">
                 {mine.lines.map((l) => (
@@ -287,8 +286,7 @@ export default function StorePage({ params }: { params: Promise<{ id: string }> 
               {belowMin && <p className="mt-2 text-xs text-warning">Add {money(data.minOrder - subtotal)} more to reach the minimum order.</p>}
               <Link href={`/checkout?stores=${data.id}`} className={`btn-primary mt-4 w-full ${belowMin ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={belowMin}>Go to checkout</Link>
             </>
-          )}
-        </aside>
+        </aside>}
       </div>
 
       {/* Mobile cart bar */}

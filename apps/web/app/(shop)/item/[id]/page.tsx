@@ -108,14 +108,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
 
-      <nav aria-label="Breadcrumb" className="mb-3 overflow-x-auto whitespace-nowrap text-sm text-slate">
+      <nav aria-label="Breadcrumb" className="white-page no-bar mb-4 overflow-x-auto whitespace-nowrap text-sm text-slate">
         <Link href="/" className="hover:text-ink">Home</Link>
         {i.module && <> <span className="mx-1.5">/</span> <Link href={`/shop?module=${i.module.slug}`} className="hover:text-ink">{i.module.name}</Link></>}
         <span className="mx-1.5">/</span> <Link href={`/store/${i.store.id}`} className="hover:text-ink">{i.store.name}</Link>
         <span className="mx-1.5">/</span> <span className="text-ink">{i.name}</span>
       </nav>
 
-      <div className="grid gap-4 rounded-2xl bg-white p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px] lg:gap-8 lg:p-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_270px] lg:gap-10">
         <Gallery name={i.name} photos={[i.imageUrl, ...(i.images ?? [])].filter((x): x is string => !!x).map((x) => big(x, 900)!)} />
 
         <div className="min-w-0">
@@ -123,7 +123,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <p className="text-sm font-semibold text-brand-text">{d.brand ?? i.category?.name}</p>
           )}
           <div className="mt-1 flex items-start justify-between gap-3">
-            <h1 className="text-[24px] font-bold leading-tight tracking-tight lg:text-[30px]">{i.name}</h1>
+            <h1 className="display text-[22px] lg:text-[29px]">{i.name}</h1>
             <HeartButton kind="item" id={i.id} name={i.name} className="shrink-0 border border-line shadow-none" />
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate">
@@ -143,7 +143,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           </div>
           <div className="flex gap-3 rounded-xl bg-bg p-3 lg:bg-transparent lg:p-0">
             <IconWallet className="h-5 w-5 shrink-0 text-brand-text" />
-            <div><div className="font-semibold">Payment</div><p className="text-slate">eSewa, Khalti, Xaritoo wallet or cash on delivery.</p></div>
+            <div><div className="font-semibold">Payment</div><p className="text-slate">Cash on delivery, or any online method shown at checkout.</p></div>
           </div>
           <div className="flex gap-3 rounded-xl bg-bg p-3 lg:bg-transparent lg:p-0">
             <IconShield className="h-5 w-5 shrink-0 text-brand-text" />
@@ -156,9 +156,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
         </aside>
       </div>
 
-      <section className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="rounded-2xl bg-white p-5 lg:p-8">
-          <h2 className="text-lg font-bold">About this item</h2>
+      <section className="mt-12 grid gap-10 border-t border-line pt-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div>
+          <h2 className="display text-[20px]">About this item</h2>
           {i.description && <p className="mt-3 max-w-[70ch] leading-relaxed text-ink/90">{i.description}</p>}
           {d.highlights?.length ? (
             <ul className="mt-4 space-y-2">
@@ -167,8 +167,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           ) : null}
         </div>
         {facts.length > 0 && (
-          <div className="rounded-2xl bg-white p-5 lg:p-8">
-            <h2 className="text-lg font-bold">Details</h2>
+          <div>
+            <h2 className="display text-[20px]">Details</h2>
             <dl className="mt-3 divide-y divide-line text-sm">
               {facts.map((f) => (
                 <div key={f.label} className="grid grid-cols-[110px_1fr] gap-3 py-2.5"><dt className="text-slate">{f.label}</dt><dd className="font-medium">{f.value}</dd></div>
@@ -184,7 +184,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {i.related.length > 0 && (
         <TintPanel tint={TINT.leaf} title={`More from ${i.store.name}`}
           action={<Link href={`/store/${i.store.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ink/10 bg-white px-3.5 py-1.5 text-sm font-semibold text-brand-text hover:border-brand">See store</Link>}>
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
             {i.related.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}
           </ul>
         </TintPanel>

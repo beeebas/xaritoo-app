@@ -23,7 +23,7 @@ export default function ItemReviews({ itemId, first }: { itemId: number; first: 
   const { avg, count, stars } = first.summary;
 
   return (
-    <section id="reviews" className="mt-4 rounded-2xl bg-white p-5 lg:p-7" aria-labelledby="reviews-h">
+    <section id="reviews" className="mt-10" aria-labelledby="reviews-h">
       <h2 id="reviews-h" className="text-lg font-bold">Ratings and reviews</h2>
       {!count ? (
         <p className="mt-2 text-slate">No reviews yet. Customers can rate this after their order is delivered.</p>

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { serverApi } from '@/lib/server';
-import { Ridge, TINT } from '@/components/Ridge';
+import { TINT } from '@/components/Ridge';
 import AdRequestForm from './AdRequestForm';
 
 export const metadata: Metadata = {
@@ -40,7 +40,6 @@ export default async function Advertise() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 py-4">
       <section className="relative mt-14 overflow-hidden rounded-3xl bg-ink px-6 py-10 text-white sm:mt-20 sm:px-10 sm:py-14">
-        <Ridge color="#10284A" />
         <svg aria-hidden viewBox="0 0 440 72" className="pointer-events-none absolute -right-10 bottom-0 h-[90px] w-[540px] opacity-[.14]"><path d="M0 72 L58 40 L88 50 L150 8 L186 34 L212 22 L262 52 L300 30 L344 56 L372 46 L440 72 Z" fill="#FA812F" /></svg>
         <p className="relative font-semibold text-brand">Advertise on Xaritoo</p>
         <h1 className="relative mt-2 max-w-[18ch] text-[34px] font-bold leading-[1.1] tracking-tight sm:text-[46px]">Be seen where Nepal shops every day.</h1>
@@ -71,7 +70,6 @@ export default async function Advertise() {
       </section>
 
       <section className="relative mt-16 rounded-3xl p-6 sm:p-8" style={{ background: TINT.leaf }} aria-labelledby="how">
-        <Ridge color={TINT.leaf} />
         <h2 id="how" className="text-[24px] font-bold tracking-tight">How it works</h2>
         <ol className="mt-4 grid gap-4 sm:grid-cols-3">
           {[

@@ -32,7 +32,7 @@ function Filters({ f, set, count }: { f: { min: string; max: string; sale: boole
           <input className="input" inputMode="numeric" placeholder="Max" aria-label="Maximum price" value={f.max} onChange={(e) => set({ max: e.target.value.replace(/\D/g, '') })} />
         </div>
       </div>
-      <div className="space-y-2.5">
+      <div className="white-page space-y-2.5">
         <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.sale} onChange={(e) => set({ sale: e.target.checked })} /> On sale only</label>
         <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.open} onChange={(e) => set({ open: e.target.checked })} /> Open stores only</label>
       </div>
@@ -97,7 +97,7 @@ function Results() {
       ) : (
         <div className="mt-5 space-y-6">
           {res.stores.length > 0 && (
-            <section aria-labelledby="stores-h" className="rounded-2xl bg-white p-4">
+            <section aria-labelledby="stores-h">
               <h2 id="stores-h" className="font-bold">Stores <span className="text-sm font-normal text-slate">{res.stores.length}</span></h2>
               <ul className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
                 {res.stores.map((s) => (
@@ -114,8 +114,8 @@ function Results() {
               </ul>
             </section>
           )}
-          <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-            <aside className="hidden h-fit rounded-2xl bg-white p-4 lg:block" aria-label="Filters"><Filters f={f} set={setFilter} count={items.length} /></aside>
+          <div className="grid gap-5 lg:grid-cols-[220px_1fr] lg:gap-8">
+            <aside className="hidden h-fit rounded-xl bg-bg p-5 lg:block" aria-label="Filters"><Filters f={f} set={setFilter} count={items.length} /></aside>
             <section aria-labelledby="items-h">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <h2 id="items-h" className="mr-auto font-bold">Items <span className="text-sm font-normal text-slate">{items.length}{filtering ? ` of ${res.items.length}` : ''}</span></h2>
@@ -126,9 +126,9 @@ function Results() {
                   </select>
                 </label>
               </div>
-              {showFilters && <div className="mb-4 rounded-2xl bg-white p-4 lg:hidden"><Filters f={f} set={setFilter} count={items.length} /></div>}
+              {showFilters && <div className="mb-4 rounded-xl bg-bg p-4 lg:hidden"><Filters f={f} set={setFilter} count={items.length} /></div>}
               {items.length
-                ? <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5">{items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
+                ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">{items.map((i) => <li key={i.id}><ProductCard p={i} /></li>)}</ul>
                 : <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate">{filtering ? <>No items match these filters. <button className="font-semibold text-brand-text underline" onClick={() => setF({ min: '', max: '', sale: false, open: false })}>Clear filters</button></> : 'No items match.'}</p>}
             </section>
           </div>

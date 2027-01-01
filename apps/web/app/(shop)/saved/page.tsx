@@ -24,7 +24,7 @@ export default function SavedPage() {
   const counts = { items: data.items.length, stores: data.stores.length };
 
   return (
-    <div className="space-y-4 py-2">
+    <div className="white-page space-y-8 py-2">
       <PageHead title="Saved" text="Things you tapped the heart on, ready for next time." tint={TINT.rose}>
         <div className="flex gap-2" role="tablist">
           {(['items', 'stores'] as const).map((t) => (
@@ -43,9 +43,9 @@ export default function SavedPage() {
           <Link href="/" className="btn-primary mt-5 px-6">Start browsing</Link>
         </div>
       ) : tab === 'items' ? (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">{data.items.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">{data.items.map((p) => <li key={p.id}><ProductCard p={p} /></li>)}</ul>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.stores.map((s) => <li key={s.id}><StoreCard s={s as unknown as Store} /></li>)}
         </ul>
       )}
